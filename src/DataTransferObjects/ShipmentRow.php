@@ -9,7 +9,6 @@ use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 use AlexanderPoellmann\LaravelPostPlc\Transformers\ProductCodeTransformer;
 use AlexanderPoellmann\LaravelPostPlc\ValueObjects\ProductCode;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
-use Spatie\LaravelData\Attributes\MapName;
 use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Attributes\WithTransformer;
 use Spatie\LaravelData\Data;
@@ -21,7 +20,6 @@ class ShipmentRow extends Data
     public function __construct(
         public readonly string $ClientID,
         public readonly string $OrgUnitID,
-        #[MapName('OrgUnitGUID')]
         public readonly string $OrgUnitGuid,
         public readonly ?PrinterRow $PrinterObject,
         public readonly ?string $CostCenterThirdPartyID,
@@ -55,6 +53,25 @@ class ShipmentRow extends Data
         public readonly ?DataCollection $FeatureList,
         public readonly ?array $BusinessDocumentEntryList,
     ) {}
+
+    /**
+     * Accept rows stored with the misspelled `OrgUnitGUID` key written by 2.0; `OrgUnitGuid` wins if both are present.
+     *
+     * @param  array<array-key, mixed>  $properties
+     * @return array<array-key, mixed>
+     */
+    public static function prepareForPipeline(array $properties): array
+    {
+        if (array_key_exists('OrgUnitGUID', $properties)) {
+            if (! array_key_exists('OrgUnitGuid', $properties)) {
+                $properties['OrgUnitGuid'] = $properties['OrgUnitGUID'];
+            }
+
+            unset($properties['OrgUnitGUID']);
+        }
+
+        return $properties;
+    }
 
     public function productCode(): ProductCode
     {

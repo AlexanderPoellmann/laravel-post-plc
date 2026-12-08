@@ -10,6 +10,7 @@ use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PickupDateTimeWindowRo
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PickupOrderRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\BuildGroupageShipmentRequest;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentGroupageBuildingRow;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentRow;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PaperLayouts;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PickupLocationTypes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
@@ -48,11 +49,37 @@ it('serializes v2 shipment fields with exact PLC wire names', function (): void 
 
     $payload = PayloadNormalizer::request($shipment);
 
-    expect($payload)->toHaveKey('OrgUnitGUID', 'guid')
-        ->and($payload)->not->toHaveKey('OrgUnitGuid')
+    expect($payload)->toHaveKey('OrgUnitGuid', 'guid')
+        ->and($payload)->not->toHaveKey('OrgUnitGUID')
+        ->and($shipment->toArray())->toHaveKey('OrgUnitGuid', 'guid')
+        ->and($shipment->toArray())->not->toHaveKey('OrgUnitGUID')
         ->and($payload['OUImporterAddress']['CustomsDutyAccountNumber'])->toBe('DUTY-1')
         ->and($payload['RefBarcodeType'])->toBe('C')
         ->and($payload['FeatureList'][0]['ThirdPartyID'])->toBe('202');
+});
+
+it('rebuilds stored rows with the legacy OrgUnitGUID key and sends OrgUnitGuid', function (): void {
+    $stored = (new Shipment)->using(PostProductCodes::PaketOesterreich)->to(ShipmentFixtures::address())->get()->toArray();
+    unset($stored['OrgUnitGuid']);
+    $stored['OrgUnitGUID'] = 'x';
+
+    $shipment = ShipmentRow::from($stored);
+    $payload = PayloadNormalizer::request($shipment);
+
+    expect($shipment->OrgUnitGuid)->toBe('x')
+        ->and($payload)->toHaveKey('OrgUnitGuid', 'x')
+        ->and($payload)->not->toHaveKey('OrgUnitGUID');
+});
+
+it('prefers OrgUnitGuid over the legacy OrgUnitGUID key when a stored row has both', function (): void {
+    $stored = (new Shipment)->using(PostProductCodes::PaketOesterreich)->to(ShipmentFixtures::address())->get()->toArray();
+    $stored['OrgUnitGuid'] = 'current';
+    $stored['OrgUnitGUID'] = 'legacy';
+
+    $payload = PayloadNormalizer::request(ShipmentRow::from($stored));
+
+    expect($payload)->toHaveKey('OrgUnitGuid', 'current')
+        ->and($payload)->not->toHaveKey('OrgUnitGUID');
 });
 
 it('serializes unknown shipment and feature codes without enum coercion', function (): void {

@@ -288,9 +288,18 @@ it('uses the supplied profile for credentials and endpoint without changing the 
 
     expect($this->transport->calls[0]['endpoint'])->toBe('https://warehouse.example.test/plc')
         ->and($this->transport->calls[0]['payload']['row'])->toMatchArray([
-            'ClientID' => 'warehouse-client', 'OrgUnitID' => 'warehouse-unit', 'OrgUnitGUID' => 'warehouse-guid', 'CustomerProduct' => 'Warehouse',
+            'ClientID' => 'warehouse-client', 'OrgUnitID' => 'warehouse-unit', 'OrgUnitGuid' => 'warehouse-guid', 'CustomerProduct' => 'Warehouse',
         ])
         ->and($this->transport->calls[1]['payload']['row']['ClientID'])->toBe('123456');
+});
+
+it('sends the org unit GUID to the transport under the PLC schema name OrgUnitGuid', function (): void {
+    app(PostPlcShippingAdapter::class)->forProduct('10')->createShipment($this->shipment);
+
+    $row = $this->transport->calls[0]['payload']['row'];
+
+    expect($row)->toHaveKey('OrgUnitGuid', config('post-plc.org_unit_guid'))
+        ->and($row)->not->toHaveKey('OrgUnitGUID');
 });
 
 it('rejects customs shipments that need additional native article data', function (): void {
