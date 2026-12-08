@@ -26,6 +26,8 @@ use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterLanguages;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ReturnOptions;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ReturnPaths;
 use AlexanderPoellmann\LaravelPostPlc\Enums\Units;
+use DateTimeImmutable;
+use DateTimeZone;
 
 /**
  * Fictional, fully populated request data for the wire contract tests.
@@ -75,10 +77,7 @@ final class ContractData
             ->get();
     }
 
-    /**
-     * A shipment row with every field the package supports, except
-     * ShippingDateTimeFrom, ShippingDateTimeTo and ShipmentDocumentEntry.DocumentDate.
-     */
+    /** A shipment row with every field the package supports. */
     public static function fullShipment(): ShipmentRow
     {
         return (new Shipment(self::configuration()))
@@ -86,6 +85,7 @@ final class ContractData
             ->withPrinter(PrinterLanguages::PDF, LabelSizes::LONG, PaperLayouts::A5T, PrinterEncoding::UTF)
             ->withNumber('SHIPMENT-0001')
             ->costCenter('COST-0001')
+            ->shippingWindow(new DateTimeImmutable('2026-12-09 12:00:00', new DateTimeZone('UTC')), '2026-12-09 18:00')
             ->from(self::fullAddress('Absender'))
             ->to(self::fullAddress('Empfaenger', 'CH'))
             ->importer(self::fullAddress('Importeur', 'CH'))
@@ -148,21 +148,22 @@ final class ContractData
                 FeatureRow::make(Features::PreferredNeighbor, 'Erika Musterfrau', 'Musterstraße 3', 'Tür 4', 'Hof'),
             ])
             ->shipmentDocuments([
-                new ShipmentDocumentEntry(
-                    DocumentID: DocumentTypes::Invoice,
-                    Quantity: 2,
-                    Number: 'INV-0001',
-                    ID: 1,
-                    ShipmentID: 2,
-                    Comment: 'Rechnung',
-                    HasDocumentChanged: false,
-                    MultimediaContent: 'JVBERi0xLjQK',
-                    MultimediaFileName: 'rechnung.pdf',
-                    Reference1: 'DOC-REF-1',
-                    Reference2: 'DOC-REF-2',
-                    ThirdPartyType: 'Invoice',
-                    Operation: 'Insert',
-                ),
+                ShipmentDocumentEntry::from([
+                    'DocumentID' => DocumentTypes::Invoice,
+                    'Quantity' => 2,
+                    'Number' => 'INV-0001',
+                    'ID' => 1,
+                    'ShipmentID' => 2,
+                    'DocumentDate' => '2026-12-01',
+                    'Comment' => 'Rechnung',
+                    'HasDocumentChanged' => false,
+                    'MultimediaContent' => 'JVBERi0xLjQK',
+                    'MultimediaFileName' => 'rechnung.pdf',
+                    'Reference1' => 'DOC-REF-1',
+                    'Reference2' => 'DOC-REF-2',
+                    'ThirdPartyType' => 'Invoice',
+                    'Operation' => 'Insert',
+                ]),
                 new ShipmentDocumentEntry(DocumentID: DocumentTypes::CertificateOfOrigin, Quantity: 1, Number: 'COO-0001'),
             ])
             ->requestBusinessDocuments([BusinessDocumentTypes::CustomsDeclaration, BusinessDocumentTypes::Receipt])

@@ -108,6 +108,21 @@ dataset('operations', [
             AcceptTermsAndConditions: true,
         ),
     ), false],
+    'ImportPickupOrderBusiness (pickup date as DateTimeImmutable)' => [ServiceMethods::ImportPickupOrderBusiness, fn (): Data => new ImportPickupOrderBusinessRequest(
+        ...contractCredentials(),
+        row: PickupOrderRow::from([
+            'PickupAddress' => ContractData::minimalAddress(),
+            'PickupDateTimeWindow' => [
+                'Date' => new DateTimeImmutable('2026-12-08 23:00:00', new DateTimeZone('UTC')),
+                'TimeFrom' => '08:00',
+                'TimeTo' => '12:00',
+            ],
+            'NumberOfPackages' => 1,
+            'PickupLocationType' => PickupLocationTypes::PersonalHandover,
+            'ContactPersonName' => 'Max Mustermann',
+            'AcceptTermsAndConditions' => true,
+        ]),
+    ), false],
     'CancelPickupOrder' => [ServiceMethods::CancelPickupOrder, fn (): Data => new CancelPickupOrderRequest(...contractCredentials(), pickupOrderNumber: 'PICKUP-0001'), false],
     'BuildGroupageShipment' => [ServiceMethods::BuildGroupageShipment, fn (): Data => new BuildGroupageShipmentRequest(
         ...contractCredentials(),
@@ -157,7 +172,7 @@ it('sends every shipment field the package supports', function (): void {
 
     expect(array_keys($row))->toEqualCanonicalizing([
         'ClientID', 'OrgUnitID', 'OrgUnitGuid', 'PrinterObject', 'CostCenterThirdPartyID', 'Number',
-        'DeliveryServiceThirdPartyID', 'OUShipperAddress', 'OUShipperReference1', 'OUShipperReference2',
+        'DeliveryServiceThirdPartyID', 'ShippingDateTimeFrom', 'ShippingDateTimeTo', 'OUShipperAddress', 'OUShipperReference1', 'OUShipperReference2',
         'OURecipientAddress', 'OUImporterAddress', 'AlternativeReturnOrgUnitAddress', 'DeliveryInstruction',
         'MovementReferenceNumber', 'CustomsDescription', 'CustomDataBit1', 'CustomDataBit2', 'CustomerProduct',
         'RefBarcodeType', 'ReturnModeID', 'ReturnDays', 'ReturnOptionID', 'ColloList', 'ShipmentDocumentEntryList',
@@ -168,8 +183,7 @@ it('sends every shipment field the package supports', function (): void {
         ->and($row['ColloList'][0]['ColloArticleList'][0])->toHaveCount(12)
         ->and($row['FeatureList'])->toHaveCount(3)
         ->and($row['FeatureList'][1])->toHaveKeys(['Value1', 'Value2', 'Value3', 'Value4', 'Name'])
-        ->and($row['ShipmentDocumentEntryList'][0])->toHaveCount(13)
-        ->and($row['ShipmentDocumentEntryList'][0])->not->toHaveKey('DocumentDate')
+        ->and($row['ShipmentDocumentEntryList'][0])->toHaveCount(14)
         ->and($row['OUShipperAddress'])->toHaveCount(23);
 });
 
@@ -212,4 +226,37 @@ it('notices a body that breaks the schema', function (): void {
     $body->loadXML('<PerformEndOfDay xmlns="http://post.ondot.at"><clientID>not-a-number</clientID><Unknown/></PerformEndOfDay>');
 
     expect(WireContract::schemaErrors($body))->not->toBe([]);
+});
+
+it('sends dates as xs:dateTime in Austrian local time without an offset', function (): void {
+    ['body' => $body] = sendThroughContractClient(ServiceMethods::ImportShipment, ContractData::fullShipment(), true);
+    $xpath = new DOMXPath($body);
+    $xpath->registerNamespace('p', 'http://post.ondot.at');
+    $xpath->registerNamespace('m', 'http://Core.Model');
+
+    expect($xpath->evaluate('string(//p:ShippingDateTimeFrom)'))->toBe('2026-12-09T13:00:00')
+        ->and($xpath->evaluate('string(//p:ShippingDateTimeTo)'))->toBe('2026-12-09T18:00:00')
+        ->and($xpath->evaluate('string(//m:DocumentDate)'))->toBe('2026-12-01T00:00:00');
+});
+
+it('sends a pickup date given as DateTimeImmutable in Austrian local time', function (): void {
+    ['body' => $body] = sendThroughContractClient(ServiceMethods::ImportPickupOrderBusiness, new ImportPickupOrderBusinessRequest(
+        ...contractCredentials(),
+        row: PickupOrderRow::from([
+            'PickupAddress' => ContractData::minimalAddress(),
+            'PickupDateTimeWindow' => [
+                'Date' => new DateTimeImmutable('2026-12-08 23:00:00', new DateTimeZone('UTC')),
+                'TimeFrom' => '08:00',
+                'TimeTo' => '12:00',
+            ],
+            'NumberOfPackages' => 1,
+            'PickupLocationType' => PickupLocationTypes::PersonalHandover,
+            'ContactPersonName' => 'Max Mustermann',
+            'AcceptTermsAndConditions' => true,
+        ]),
+    ), false);
+    $xpath = new DOMXPath($body);
+    $xpath->registerNamespace('p', 'http://post.ondot.at');
+
+    expect($xpath->evaluate('string(//p:PickupDateTimeWindow/p:Date)'))->toBe('2026-12-09T00:00:00');
 });

@@ -11,6 +11,12 @@ return [
     'identifier' => env('PLC_IDENTIFIER'),
     'sandbox' => env('PLC_SANDBOX'),
 
+    /*
+     * PLC expects dates in Austrian local time without an offset. Dates are
+     * converted to this time zone before they are sent.
+     */
+    'timezone' => env('PLC_TIMEZONE', 'Europe/Vienna'),
+
     'endpoints' => [
         'production' => env('PLC_ENDPOINT', 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl'),
         'sandbox' => env('PLC_SANDBOX_ENDPOINT', 'https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc?wsdl'),

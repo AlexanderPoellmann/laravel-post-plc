@@ -7,6 +7,8 @@ use AlexanderPoellmann\LaravelPostPlc\Classes\Collo;
 use AlexanderPoellmann\LaravelPostPlc\Classes\Shipment;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloArticleRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\FeatureRow;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentDocumentEntry;
+use AlexanderPoellmann\LaravelPostPlc\Enums\DocumentTypes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\Units;
 use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServices;
@@ -196,4 +198,70 @@ it('requires a single customs currency across all goods articles', function (): 
         ->get();
 
     expect(app(ShipmentValidator::class)->validate($shipment)->has('10077'))->toBeTrue();
+});
+
+it('reports dates that are not in the PLC date format', function (): void {
+    $shipment = (new Shipment)
+        ->using(PostProductCodes::PaketOesterreich)
+        ->from(ShipmentFixtures::address('AT'))
+        ->to(ShipmentFixtures::address('AT'))
+        ->shippingWindow('tomorrow', '09.12.2026')
+        ->shipmentDocuments([
+            ['DocumentID' => DocumentTypes::Invoice, 'Quantity' => 1, 'DocumentDate' => '2026-12-09T13:00:00'],
+            ['DocumentID' => DocumentTypes::Invoice, 'Quantity' => 1, 'DocumentDate' => '2026-02-30'],
+            new ShipmentDocumentEntry(DocumentID: DocumentTypes::Invoice, Quantity: 1, DocumentDate: '2026-12-09 13:00:00'),
+        ])
+        ->get();
+
+    $errors = app(ShipmentValidator::class)->validate($shipment)->errors();
+
+    expect(array_map(fn ($error) => [$error->code, $error->path], $errors))->toBe([
+        ['shipment.datetime_format', 'ShipmentDocumentEntryList.1.DocumentDate'],
+        ['shipment.datetime_format', 'ShipmentDocumentEntryList.2.DocumentDate'],
+        ['shipment.datetime_format', 'ShippingDateTimeFrom'],
+        ['shipment.datetime_format', 'ShippingDateTimeTo'],
+    ]);
+});
+
+it('accepts a shipping window in the PLC date format', function (): void {
+    $shipment = (new Shipment)
+        ->using(PostProductCodes::PaketOesterreich)
+        ->from(ShipmentFixtures::address('AT'))
+        ->to(ShipmentFixtures::address('AT'))
+        ->shippingWindow('2026-12-09 08:00', new DateTimeImmutable('2026-12-09 16:00:00', new DateTimeZone('Europe/Vienna')))
+        ->get();
+
+    expect($shipment->ShippingDateTimeFrom)->toBe('2026-12-09T08:00:00')
+        ->and($shipment->ShippingDateTimeTo)->toBe('2026-12-09T16:00:00')
+        ->and(app(ShipmentValidator::class)->validate($shipment)->errors())->toBe([]);
+});
+
+it('rejects a shipping window that ends before it starts', function (): void {
+    $shipment = (new Shipment)
+        ->using(PostProductCodes::PaketOesterreich)
+        ->from(ShipmentFixtures::address('AT'))
+        ->to(ShipmentFixtures::address('AT'))
+        ->shippingWindow('2026-12-09T16:00:00', '2026-12-09T08:00:00')
+        ->get();
+
+    $errors = app(ShipmentValidator::class)->validate($shipment)->errors();
+
+    expect(array_map(fn ($error) => [$error->code, $error->path], $errors))->toBe([
+        ['shipment.shipping_window', 'ShippingDateTimeTo'],
+    ]);
+});
+
+it('still requires a start when the shipping window has an end', function (): void {
+    $shipment = (new Shipment)
+        ->using(PostProductCodes::PaketOesterreich)
+        ->from(ShipmentFixtures::address('AT'))
+        ->to(ShipmentFixtures::address('AT'))
+        ->shippingWindow(null, '2026-12-09T08:00:00')
+        ->get();
+
+    $errors = app(ShipmentValidator::class)->validate($shipment)->errors();
+
+    expect(array_map(fn ($error) => [$error->code, $error->path], $errors))->toBe([
+        ['shipment.shipping_window', 'ShippingDateTimeFrom'],
+    ]);
 });

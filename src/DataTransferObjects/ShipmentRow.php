@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\DataTransferObjects;
 
+use AlexanderPoellmann\LaravelPostPlc\Casts\PlcDateTimeCast;
 use AlexanderPoellmann\LaravelPostPlc\Casts\ProductCodeCast;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 use AlexanderPoellmann\LaravelPostPlc\Transformers\ProductCodeTransformer;
@@ -27,7 +28,9 @@ class ShipmentRow extends Data
         #[WithTransformer(ProductCodeTransformer::class)]
         #[WithCast(ProductCodeCast::class)]
         public readonly PostProductCodes|ProductCode|string $DeliveryServiceThirdPartyID,
+        #[WithCast(PlcDateTimeCast::class)]
         public readonly ?string $ShippingDateTimeFrom,
+        #[WithCast(PlcDateTimeCast::class)]
         public readonly ?string $ShippingDateTimeTo,
         public readonly ?AddressRow $OUShipperAddress,
         public readonly ?string $OUShipperReference1,

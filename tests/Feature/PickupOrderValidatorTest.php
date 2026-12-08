@@ -61,3 +61,25 @@ it('reports each invalid pickup field independently', function (array $changes, 
     'long first reference' => [['Reference1' => str_repeat('a', 46)], 'pickup.reference_too_long', 'Reference1'],
     'long second reference' => [['Reference2' => str_repeat('a', 46)], 'pickup.reference_too_long', 'Reference2'],
 ]);
+
+it('reports a pickup date that is not in the PLC date format', function (string $date): void {
+    $order = PickupOrderRow::from(array_replace($this->order, [
+        'PickupDateTimeWindow' => ['Date' => $date, 'TimeFrom' => '07:00:00', 'TimeTo' => '17:00:00'],
+    ]));
+
+    $errors = app(PickupOrderValidator::class)->validate($order)->errors();
+
+    expect($order->PickupDateTimeWindow->Date)->toBe($date)
+        ->and(array_map(fn ($error) => [$error->code, $error->path], $errors))->toBe([
+            ['pickup.datetime_format', 'PickupDateTimeWindow.Date'],
+        ]);
+})->with(['09.12.2026', 'tomorrow', '2026-02-30', '']);
+
+it('accepts a pickup date given as DateTimeInterface', function (): void {
+    $order = PickupOrderRow::from(array_replace($this->order, [
+        'PickupDateTimeWindow' => ['Date' => new DateTimeImmutable('2026-09-28 00:00:00', new DateTimeZone('Europe/Vienna')), 'TimeFrom' => '07:00:00', 'TimeTo' => '17:00:00'],
+    ]));
+
+    expect($order->PickupDateTimeWindow->Date)->toBe('2026-09-28T00:00:00')
+        ->and(app(PickupOrderValidator::class)->validate($order)->errors())->toBe([]);
+});

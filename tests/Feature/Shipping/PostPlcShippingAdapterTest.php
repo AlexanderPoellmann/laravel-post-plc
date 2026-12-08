@@ -47,7 +47,7 @@ it('implements only the shared capabilities exposed cleanly by PLC', function ()
         ->and($adapter->carrier())->toBe('post-plc');
 });
 
-it('translates a neutral shipment into PLC DTOs and normalizes tracking and PDF label data', function (): void {
+it('translates a neutral shipment into PLC DTOs, converts the shipping date to Austrian local time and normalizes tracking and PDF label data', function (): void {
     $transport = FakePlcTransport::responding([
         'ImportShipmentResult' => [
             'ColloRow' => [
@@ -89,7 +89,7 @@ it('translates a neutral shipment into PLC DTOs and normalizes tracking and PDF 
         ->and($transport->calls[0]['payload']['row']['DeliveryServiceThirdPartyID'])->toBe('10')
         ->and($transport->calls[0]['payload']['row']['Number'])->toBe('ORDER-42')
         ->and($transport->calls[0]['payload']['row']['OUShipperReference1'])->toBe('ORDER-42')
-        ->and($transport->calls[0]['payload']['row']['ShippingDateTimeFrom'])->toBe('2026-09-25 10:30:00')
+        ->and($transport->calls[0]['payload']['row']['ShippingDateTimeFrom'])->toBe('2026-09-25T12:30:00')
         ->and($transport->calls[0]['payload']['row']['OURecipientAddress']['Name1'])->toBe('Receiver GmbH')
         ->and($transport->calls[0]['payload']['row']['ColloList'][0]['Weight'])->toBe(1.2)
         ->and($transport->calls[0]['payload']['row']['ColloList'][0]['Length'])->toBe(30)

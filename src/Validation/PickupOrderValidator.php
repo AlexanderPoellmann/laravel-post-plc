@@ -7,14 +7,23 @@ namespace AlexanderPoellmann\LaravelPostPlc\Validation;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PickupOrderRow;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PickupLocationTypes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\SecurePickupLocationTypes;
+use AlexanderPoellmann\LaravelPostPlc\Support\PlcDateTime;
 
 final class PickupOrderValidator
 {
+    private const string DATETIME_PATTERN = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/D';
+
     public function __construct(private readonly AddressValidator $addressValidator = new AddressValidator) {}
 
     public function validate(PickupOrderRow $order): ValidationResult
     {
         $result = $this->addressValidator->validate($order->PickupAddress, 'PickupAddress');
+
+        $date = $order->PickupDateTimeWindow->Date;
+
+        if (preg_match(self::DATETIME_PATTERN, $date) !== 1 || ! PlcDateTime::isValid($date)) {
+            $result->add('pickup.datetime_format', 'PickupDateTimeWindow.Date', 'PickupDateTimeWindow.Date must be a date in the format Y-m-d\\TH:i:s, e.g. 2026-12-09T00:00:00.');
+        }
 
         if ($order->NumberOfPackages !== null && ($order->NumberOfPackages < 1 || $order->NumberOfPackages > 5)) {
             $result->add('10090', 'NumberOfPackages', 'NumberOfPackages must be between 1 and 5.');

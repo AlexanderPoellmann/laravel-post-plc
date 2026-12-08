@@ -19,6 +19,7 @@ use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterEncoding;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterLanguages;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ReturnOptions;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ReturnPaths;
+use AlexanderPoellmann\LaravelPostPlc\Support\PlcDateTime;
 use AlexanderPoellmann\LaravelPostPlc\ValueObjects\ProductCode;
 use DateTimeInterface;
 
@@ -215,12 +216,13 @@ class Shipment extends PlcBase
         return ShipmentRow::from($this->row);
     }
 
+    /** Invalid strings are kept unchanged, so that ShipmentValidator can report them. */
     private function dateValue(DateTimeInterface|string|null $value): ?string
     {
-        if ($value instanceof DateTimeInterface) {
-            return $value->format('Y-m-d H:i:s');
+        if ($value === null) {
+            return null;
         }
 
-        return $value;
+        return PlcDateTime::isValid($value) ? PlcDateTime::format($value) : $value;
     }
 }

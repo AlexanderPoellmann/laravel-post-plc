@@ -65,7 +65,7 @@ final class PayloadNormalizer
         }
 
         if ($value instanceof DateTimeInterface) {
-            return $value->format(DATE_ATOM);
+            return PlcDateTime::format($value);
         }
 
         if (is_object($value)) {

@@ -13,9 +13,12 @@ use AlexanderPoellmann\LaravelPostPlc\Enums\Features;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ReturnOptions;
 use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServices;
+use AlexanderPoellmann\LaravelPostPlc\Support\PlcDateTime;
 
 final readonly class ShipmentValidator
 {
+    private const string DATETIME_PATTERN = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/D';
+
     public function __construct(
         private CustomsRequirementResolver $customsRequirementResolver,
         private AddressValidator $addressValidator = new AddressValidator,
@@ -43,6 +46,7 @@ final readonly class ShipmentValidator
 
         $this->validateProduct($shipment, $allowedServices, $result);
         $this->validateFeatures($shipment, $allowedServices, $result);
+        $this->validateShippingWindow($shipment, $result);
         $this->validateReturnOptions($shipment, $result);
         $this->validateWeightRequirements($shipment, $result);
         $this->validateCustoms($shipment, $result);
@@ -92,6 +96,8 @@ final readonly class ShipmentValidator
                 if ($document->Number !== null && mb_strlen($document->Number) > 50) {
                     $result->add('shipment.max_length', sprintf('ShipmentDocumentEntryList.%s.Number', $index), 'Document number may not exceed 50 characters.');
                 }
+
+                $this->validateDateTime($document->DocumentDate, sprintf('ShipmentDocumentEntryList.%s.DocumentDate', $index), $result);
             }
         }
 
@@ -294,12 +300,42 @@ final readonly class ShipmentValidator
         }
     }
 
-    private function validateReturnOptions(ShipmentRow $shipment, ValidationResult $result): void
+    private function validateShippingWindow(ShipmentRow $shipment, ValidationResult $result): void
     {
-        if ($shipment->ShippingDateTimeTo !== null && $shipment->ShippingDateTimeFrom === null) {
+        $from = $shipment->ShippingDateTimeFrom;
+        $to = $shipment->ShippingDateTimeTo;
+
+        $fromValid = $this->validateDateTime($from, 'ShippingDateTimeFrom', $result);
+        $toValid = $this->validateDateTime($to, 'ShippingDateTimeTo', $result);
+
+        if ($to !== null && $from === null) {
             $result->add('shipment.shipping_window', 'ShippingDateTimeFrom', 'ShippingDateTimeFrom is required when ShippingDateTimeTo is supplied.');
         }
 
+        // Both values are in the wire format, so they compare correctly as strings.
+        if ($fromValid && $toValid && $from !== null && $to !== null && $to < $from) {
+            $result->add('shipment.shipping_window', 'ShippingDateTimeTo', 'ShippingDateTimeTo may not be earlier than ShippingDateTimeFrom.');
+        }
+    }
+
+    /** Report a date that is not in the PLC wire format; returns whether the value is present and valid. */
+    private function validateDateTime(?string $value, string $path, ValidationResult $result): bool
+    {
+        if ($value === null) {
+            return false;
+        }
+
+        if (preg_match(self::DATETIME_PATTERN, $value) !== 1 || ! PlcDateTime::isValid($value)) {
+            $result->add('shipment.datetime_format', $path, sprintf('%s must be a date in the format Y-m-d\\TH:i:s, e.g. 2026-12-09T13:00:00.', $path));
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function validateReturnOptions(ShipmentRow $shipment, ValidationResult $result): void
+    {
         if ($shipment->ReturnModeID === ReturnOptions::AfterDays->value
             && ($shipment->ReturnDays === null || $shipment->ReturnDays <= 0)) {
             $result->add('shipment.return_days', 'ReturnDays', 'ReturnDays must be greater than zero when ReturnModeID is AfterDays.');
