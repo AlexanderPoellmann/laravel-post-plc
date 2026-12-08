@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap;
 
+use AlexanderPoellmann\LaravelPostPlc\Transport\SoapPlcTransport;
 use DOMDocument;
 use DOMElement;
 use LogicException;
 use SoapClient;
 
 /**
- * A real SoapClient on the committed PLC WSDL that records every request and
- * answers from a queue instead of the network.
+ * A real SoapClient on the bundled PLC WSDL that records every request and
+ * answers from a queue instead of the network. An empty queue throws.
  */
 final class CapturingSoapClient extends SoapClient
 {
@@ -22,13 +23,26 @@ final class CapturingSoapClient extends SoapClient
     /** @var list<array{method: string, action: string, location: string, xml: string}> */
     public array $requests = [];
 
-    /** The WSDL address the code under test asked for; the local copy is used instead. */
+    /** The WSDL the package's transport asked the SoapClientFactory for. */
     public ?string $requestedWsdl = null;
+
+    /** The service address the package's transport asked the SoapClientFactory for. */
+    public ?string $requestedLocation = null;
+
+    /**
+     * The options the package's default factory sets for that location.
+     *
+     * @var array<string, mixed>|null
+     */
+    public ?array $requestedOptions = null;
 
     /** @var list<string> */
     private array $responses = [];
 
-    /** @param array<string, mixed> $options */
+    /**
+     * @param  array<string, mixed>  $options  the package's SoapClient options; location, caching and
+     *                                         tracing are overridden so nothing can leave the machine
+     */
     public function __construct(array $options = [])
     {
         parent::__construct(self::wsdl(), [
@@ -43,7 +57,13 @@ final class CapturingSoapClient extends SoapClient
 
     public static function wsdl(): string
     {
-        return self::fixtures().'/wsdl/ShippingService.wsdl';
+        return SoapPlcTransport::bundledWsdl();
+    }
+
+    /** The directory of the bundled WSDL and XSD set. */
+    public static function wsdlDirectory(): string
+    {
+        return dirname(self::wsdl());
     }
 
     public static function fixtures(): string
@@ -73,6 +93,12 @@ final class CapturingSoapClient extends SoapClient
     public function respondWithBody(string $body): self
     {
         return $this->respondWith(self::envelope($body));
+    }
+
+    /** Answer the next request with an empty `<Operation>Response`. */
+    public function respondWithEmptyResponse(string $operation): self
+    {
+        return $this->respondWithBody(sprintf('<%sResponse xmlns="http://post.ondot.at"/>', $operation));
     }
 
     public function respondWithFixture(string $path): self
@@ -144,6 +170,6 @@ final class CapturingSoapClient extends SoapClient
         ];
 
         return array_shift($this->responses)
-            ?? self::envelope(sprintf('<%sResponse xmlns="http://post.ondot.at"/>', $method));
+            ?? throw new LogicException("no response queued for {$method}");
     }
 }

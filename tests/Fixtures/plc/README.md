@@ -1,32 +1,10 @@
 # PLC wire contract fixtures
 
-These files let the contract tests in `tests/Contract` run the package's real request path through PHP's `SoapClient` in WSDL mode, without network access. `CapturingSoapClient` (`tests/Support/Soap`) loads `wsdl/ShippingService.wsdl` and points the service location at `http://127.0.0.1:9/`, so no request can reach Post.
+These files let the contract tests in `tests/Contract` run the package's real request path through PHP's `SoapClient` in WSDL mode, without network access. `PlcSoapFake` binds a `SoapClientFactory` that hands the package's transport a `CapturingSoapClient` (`tests/Support/Soap`). The client loads the bundled `resources/wsdl/ShippingService.wsdl` with the options of the package's default factory and points the service location at `http://127.0.0.1:9/`, so no request can reach Post. Every request needs a queued response; an empty queue throws.
 
-Downloaded on 2026-12-08.
+The WSDL and XSD set is the one the package ships and uses at runtime: `resources/wsdl/` in the repository root. Its origin, the changes made to it and how to refresh it are described in `resources/wsdl/README.md`.
 
-## `wsdl/`: Post's WSDL and XSD set
-
-| Local file | Source |
-|---|---|
-| `ShippingService.wsdl` | `https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl` |
-| `ShippingService.wsdl0.wsdl` | `https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl=wsdl0` |
-| `ShippingService.wsdl1.wsdl` | `https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl=wsdl1` |
-| `ShippingService.wsdl2.wsdl` | `https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl=wsdl2` |
-| `ShippingService.xsd0.xsd` | `https://plc.post.at/Post.Webservice/ShippingService.svc?xsd=xsd0` (namespace `http://post.ondot.at`) |
-| `ShippingService.xsd1.xsd` | `https://plc.post.at/Post.Webservice/ShippingService.svc?xsd=xsd1` (`http://schemas.microsoft.com/2003/10/Serialization/`) |
-| `ShippingService.xsd2.xsd` | `https://plc.post.at/Post.Webservice/ShippingService.svc?xsd=xsd2` (`http://schemas.microsoft.com/2003/10/Serialization/Arrays`) |
-| `ShippingService.xsd3.xsd` | `https://plc.post.at/Post.Webservice/ShippingService.svc?xsd=xsd3` (`http://Core.Model`) |
-| `ShippingService.xsd4.xsd` | `https://plc.post.at/Post.Webservice/ShippingService.svc?xsd=xsd4` (`http://schemas.datacontract.org/2004/07/Post.Webservice`) |
-
-The set was collected by following every `wsdl:import/@location`, `xsd:import/@schemaLocation` and `xsd:include/@schemaLocation` from the root WSDL. The sandbox WSDL (`https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc?wsdl`) references the same nine documents; after replacing the endpoint base URL they are identical to the production set, so only the production set is stored.
-
-Changes made to the downloaded documents:
-
-- pretty-printed (`DOMDocument::formatOutput`), LF line endings;
-- every `location`/`schemaLocation` of an import rewritten to the local file name above;
-- nothing else. The service address (`soap:address`) still names `https://plc.post.at/Post.Webservice/ShippingService.svc/secure`.
-
-`schema.xsd` is a small entry schema that imports `wsdl/ShippingService.xsd0.xsd`. The tests validate captured SOAP bodies against it with `DOMDocument::schemaValidate()`.
+`schema.xsd` is a small entry schema that imports `resources/wsdl/ShippingService.xsd0.xsd`. The tests validate captured SOAP bodies against it with `DOMDocument::schemaValidate()`.
 
 ## `samples/`: Post's example messages
 
@@ -47,23 +25,4 @@ Hand-written response envelopes for the operations whose responses the package h
 
 ## Refreshing
 
-1. Run the drift check, which downloads the production set and compares it with `wsdl/` after normalising the host and the import locations:
-
-   ```bash
-   vendor/bin/pest --group=live
-   ```
-
-   The `live` group needs network access and is excluded from the default test run in `phpunit.xml.dist`.
-
-2. If it reports differences, download the set again with `WsdlDocumentSet` (it applies the same import rewriting and pretty-printing), for example from a scratch script under `build/`:
-
-   ```php
-   use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\WsdlDocumentSet;
-
-   WsdlDocumentSet::download('https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl')
-       ->writeTo('tests/Fixtures/plc/wsdl');
-   ```
-
-   Compare the sandbox set the same way (`WsdlDocumentSet::download(<sandbox URL>)->withNormalisedHost()->differencesTo(...)`) before committing, update the download date above, and run `vendor/bin/pest tests/Contract`.
-
-3. For the samples, download both files again, apply the changes listed above, and update this file.
+For the WSDL and XSD set, see `resources/wsdl/README.md`. For the samples, download both files again, apply the changes listed above, and update this file. After any refresh, run `vendor/bin/pest tests/Contract`.

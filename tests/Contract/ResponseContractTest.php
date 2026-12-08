@@ -234,9 +234,11 @@ it('hydrates CarrierServiceRow feature lists of one and several items', function
     $client = app(LaravelPostPlc::class);
     $client->request(ServiceMethods::GetAllowedServicesForCountry, ['clientID' => '123456', 'orgUnitID' => '654321', 'orgUnitGuid' => '00000000-0000-0000-0000-000000000001', 'countryList' => ['DE']]);
 
+    // With SOAP_SINGLE_ELEMENT_ARRAYS a single row arrives as a one-element list as well.
     $rows = $client->toArray()['GetAllowedServicesForCountryResult']['CarrierServiceRow'];
-    $rows = array_is_list($rows) ? $rows : [$rows];
     $features = [];
+
+    expect($rows)->toBeList();
 
     foreach ($rows as $row) {
         $service = CarrierServiceRow::from($row);
@@ -251,3 +253,15 @@ it('hydrates CarrierServiceRow feature lists of one and several items', function
     'single' => ['responses/GetAllowedServicesForCountry.single.xml', ['45' => ['063']]],
     'list' => ['responses/GetAllowedServicesForCountry.list.xml', ['45' => ['022', '063'], '70' => ['004'], '49' => []]],
 ]);
+
+it('receives a list with one item as a one-element array', function (): void {
+    PlcSoapFake::install()->respondWithFixture('responses/ImportShipmentAndGenerateBarcode.single.xml');
+
+    $response = app(LaravelPostPlc::class)->request(ServiceMethods::ImportShipmentAndGenerateBarcode, ContractData::minimalShipment(), asRow: true);
+    $parcels = $response->result->ImportShipmentAndGenerateBarcodeResult->ColloRow;
+
+    expect($parcels)->toBeArray()->toHaveCount(1)
+        ->and($parcels[0]->ColloCodeList->ColloCodeRow)->toBeArray()->toHaveCount(1)
+        ->and($parcels[0]->ColloCodeList->ColloCodeRow[0]->Code)->toBe('1000000000000000000011')
+        ->and($parcels[0]->ColloArticleList->ColloArticleRow)->toBeArray()->toHaveCount(1);
+});

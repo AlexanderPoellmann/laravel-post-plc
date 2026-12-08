@@ -67,7 +67,7 @@ function plcSchemas(): array
 
     $schemas = [];
 
-    foreach (glob(CapturingSoapClient::fixtures().'/wsdl/*.xsd') ?: [] as $path) {
+    foreach (glob(CapturingSoapClient::wsdlDirectory().'/*.xsd') ?: [] as $path) {
         $document = new DOMDocument;
         $document->load($path);
         $xpath = new DOMXPath($document);

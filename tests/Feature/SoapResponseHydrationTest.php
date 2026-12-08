@@ -5,14 +5,14 @@ declare(strict_types=1);
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentResult;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
-use AlexanderPoellmann\LaravelPostPlc\Tests\Support\FakePlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
 
 it('hydrates wrapped SOAP parcels and tracking codes', function (string $method, bool $multiple): void {
     $parcel = (object) [
         'Weight' => 1.5,
         'ColloCodeList' => (object) ['ColloCodeRow' => (object) ['Code' => 'TRACK-1', 'NumberTypeID' => 1]],
     ];
-    $client = new LaravelPostPlc(transport: FakePlcTransport::responding([
+    $client = new LaravelPostPlc(transport: new FakePlcTransport([
         $method.'Result' => (object) ['ColloRow' => $multiple ? [$parcel, $parcel] : $parcel],
         'imageData' => (object) ['string' => 'base64-image'],
     ]));
@@ -55,7 +55,7 @@ it('preserves null, empty and already flat SOAP collections', function (mixed $p
 ]);
 
 it('hydrates the single groupage result with nested tracking codes', function (): void {
-    $client = new LaravelPostPlc(transport: FakePlcTransport::responding([
+    $client = new LaravelPostPlc(transport: new FakePlcTransport([
         'CompleteGroupageShipmentResult' => (object) [
             'ColloCodeList' => (object) ['ColloCodeRow' => (object) ['Code' => 'PALLET-1', 'NumberTypeID' => 1]],
         ],
@@ -80,7 +80,7 @@ it('hydrates tracking codes from the ColloCodeRow items of a Post-shaped respons
         ))],
     ], $parcels);
 
-    $client = new LaravelPostPlc(transport: FakePlcTransport::responding([
+    $client = new LaravelPostPlc(transport: new FakePlcTransport([
         'ImportShipmentResult' => (object) ['ColloRow' => $unwrap($colloRows)],
         'pdfData' => 'pdf-placeholder',
         'zplLabelData' => 'zpl-placeholder',

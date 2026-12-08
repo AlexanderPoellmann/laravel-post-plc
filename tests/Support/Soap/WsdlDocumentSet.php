@@ -64,6 +64,12 @@ final class WsdlDocumentSet
         return new self($documents, $sources);
     }
 
+    /** The set bundled with the package in resources/wsdl. */
+    public static function bundled(): self
+    {
+        return self::fromDirectory(CapturingSoapClient::wsdlDirectory());
+    }
+
     public static function fromDirectory(string $directory): self
     {
         $documents = [];
@@ -108,7 +114,7 @@ final class WsdlDocumentSet
     }
 
     /**
-     * Compare this (committed) set with another (downloaded) set.
+     * Compare this (bundled) set with another (downloaded) set.
      *
      * @return list<string> one readable diff per differing document
      */
@@ -205,7 +211,7 @@ final class WsdlDocumentSet
 
     private static function lineDiff(string $expected, string $actual): string
     {
-        $diff = (new Differ(new UnifiedDiffOutputBuilder("--- committed\n+++ downloaded\n", true)))->diff($expected, $actual);
+        $diff = (new Differ(new UnifiedDiffOutputBuilder("--- bundled\n+++ downloaded\n", true)))->diff($expected, $actual);
         $lines = explode("\n", $diff);
 
         return implode("\n", count($lines) > 200 ? [...array_slice($lines, 0, 200), '... ('.(count($lines) - 200).' more lines)'] : $lines);

@@ -4,25 +4,33 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\Facades;
 
+use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
+use AlexanderPoellmann\LaravelPostPlc\Contracts\PlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
+use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServicesResolver;
+use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnLabelService;
+use AlexanderPoellmann\LaravelPostPlc\Shipping\PostPlcShippingAdapter;
+use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Facade;
-use RicorocksDigitalAgency\Soap\Response\Response;
 use Spatie\LaravelData\Data;
 
 /**
  * @see \AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc
  *
  * @method static string endpoint()
+ * @method static PlcConfiguration configuration()
+ * @method static \AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc forProfile(string|PlcConfiguration $profile)
  * @method static string getIdentifier()
  * @method static string getClientId()
  * @method static string getOrgUnitId()
  * @method static string getOrgUnitGuid()
  * @method static bool isConfigured()
  * @method static void assertConfigured()
- * @method static Response request(ServiceMethods $method, Data|array $data, bool $asRow = false)
+ * @method static PlcResponse request(ServiceMethods $method, Data|array $data, bool $asRow = false)
  * @method static void call(ServiceMethods $method, Data|array $data, bool $as_row = false)
- * @method static null|Response getResponse()
+ * @method static null|PlcResponse getResponse()
  * @method static null|ServiceMethods lastMethod()
  * @method static array toArray()
  * @method static Collection toCollection()
@@ -32,6 +40,40 @@ use Spatie\LaravelData\Data;
 class LaravelPostPlc extends Facade
 {
     protected static $cached = false;
+
+    /**
+     * Replace the PLC transport with a fake that records every call, in the
+     * spirit of Http::fake(). $response is what every call returns (an array
+     * or object), or a callable that receives the method and payload.
+     *
+     * @param  array<array-key, mixed>|object|callable|null  $response
+     */
+    public static function fake(array|object|callable|null $response = null): FakePlcTransport
+    {
+        $fake = new FakePlcTransport;
+
+        if (is_callable($response) && ! is_array($response)) {
+            $fake->using($response);
+        } elseif ($response !== null) {
+            $fake->responding($response);
+        }
+
+        $app = static::getFacadeApplication();
+        $app->instance(PlcTransport::class, $fake);
+
+        foreach ([
+            \AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc::class,
+            AllowedServicesResolver::class,
+            ReturnLabelService::class,
+            PostPlcShippingAdapter::class,
+        ] as $abstract) {
+            $app->forgetInstance($abstract);
+        }
+
+        static::clearResolvedInstance(static::getFacadeAccessor());
+
+        return $fake;
+    }
 
     protected static function getFacadeAccessor(): string
     {

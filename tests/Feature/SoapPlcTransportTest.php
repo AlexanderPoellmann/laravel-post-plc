@@ -3,21 +3,163 @@
 declare(strict_types=1);
 
 use AlexanderPoellmann\LaravelPostPlc\Contracts\PlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\Contracts\SoapClientFactory;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
-use RicorocksDigitalAgency\Soap\Facades\Soap;
-use RicorocksDigitalAgency\Soap\Request\Request;
-use RicorocksDigitalAgency\Soap\Response\Response;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
+use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\RecordingSoapClientFactory;
+use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\ScriptedSoapClient;
+use AlexanderPoellmann\LaravelPostPlc\Transport\DefaultSoapClientFactory;
+use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
+use AlexanderPoellmann\LaravelPostPlc\Transport\SoapPlcTransport;
 
-it('passes the endpoint, operation and payload to the SOAP client', function (): void {
-    $response = Response::new(['errorCode' => null]);
-    Soap::fake(['*' => $response]);
+const TRANSPORT_TEST_LOCATION = 'https://plc.example.com/Post.Webservice/ShippingService.svc/secure';
+
+it('calls the operation with the payload and returns a PlcResponse', function (): void {
+    $result = (object) ['errorCode' => null, 'pdfData' => 'JVBERi0xLjQK'];
+    $client = ScriptedSoapClient::returning($result);
+    $factory = new RecordingSoapClientFactory($client);
     $payload = ['row' => ['CustomDataBit1' => false, 'ReturnDays' => 0]];
 
-    $result = app(PlcTransport::class)->call('https://plc.invalid/service?wsdl', ServiceMethods::ImportShipment, $payload);
+    $response = (new SoapPlcTransport($factory))->call(TRANSPORT_TEST_LOCATION, ServiceMethods::ImportShipment, $payload);
 
-    expect($result)->toBe($response);
-    Soap::assertSentCount(1);
-    Soap::assertSent(fn (Request $request): bool => $request->getEndpoint() === 'https://plc.invalid/service?wsdl'
-        && $request->getMethod() === 'ImportShipment'
-        && $request->getBody() === $payload);
+    expect($response)->toBeInstanceOf(PlcResponse::class)
+        ->and($response->method)->toBe(ServiceMethods::ImportShipment)
+        ->and($response->location)->toBe(TRANSPORT_TEST_LOCATION)
+        ->and($response->result)->toBe($result)
+        ->and($response->requestXml)->toBeNull()
+        ->and($response->responseXml)->toBeNull()
+        ->and($response->toArray())->toBe(['errorCode' => null, 'pdfData' => 'JVBERi0xLjQK'])
+        ->and($client->calls)->toHaveCount(1)
+        ->and($client->calls[0]['function'])->toBe('ImportShipment')
+        ->and($client->calls[0]['arguments'])->toBe([$payload])
+        ->and($factory->made)->toBe([['wsdl' => SoapPlcTransport::bundledWsdl(), 'location' => TRANSPORT_TEST_LOCATION]]);
+});
+
+it('uses the bundled WSDL unless another one is configured', function (?string $configured, ?string $expected): void {
+    $factory = new RecordingSoapClientFactory(ScriptedSoapClient::returning(null));
+
+    (new SoapPlcTransport($factory, wsdl: $configured))->call(TRANSPORT_TEST_LOCATION, ServiceMethods::PerformEndOfDay, []);
+
+    expect($factory->made[0]['wsdl'])->toBe($expected ?? SoapPlcTransport::bundledWsdl())
+        ->and(SoapPlcTransport::bundledWsdl())->toBeFile()
+        ->and(str_replace('\\', '/', SoapPlcTransport::bundledWsdl()))->toEndWith('/resources/wsdl/ShippingService.wsdl');
+})->with([
+    'not configured' => [null, null],
+    'empty' => ['', null],
+    'remote' => ['https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl', 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl'],
+]);
+
+it('creates one client per WSDL and location for the lifetime of the transport', function (): void {
+    $factory = new RecordingSoapClientFactory(ScriptedSoapClient::returning(null));
+    $transport = new SoapPlcTransport($factory);
+
+    $transport->call(TRANSPORT_TEST_LOCATION, ServiceMethods::PerformEndOfDay, []);
+    $transport->call(TRANSPORT_TEST_LOCATION, ServiceMethods::CancelShipments, []);
+    $transport->call('https://sandbox.example.com/ShippingService.svc/secure', ServiceMethods::PerformEndOfDay, []);
+
+    expect(array_column($factory->made, 'location'))->toBe([
+        TRANSPORT_TEST_LOCATION,
+        'https://sandbox.example.com/ShippingService.svc/secure',
+    ]);
+});
+
+it('applies the response timeout during the call and restores the previous value', function (bool $fails): void {
+    $previous = ini_get('default_socket_timeout');
+    ini_set('default_socket_timeout', '45');
+    $client = new ScriptedSoapClient(static fn (): mixed => $fails ? throw new SoapFault('Server', 'Unavailable') : null);
+
+    try {
+        try {
+            (new SoapPlcTransport(new RecordingSoapClientFactory($client), timeout: 7))->call(TRANSPORT_TEST_LOCATION, ServiceMethods::PerformEndOfDay, []);
+        } catch (PlcRequestException) {
+            // Checked below.
+        }
+
+        expect($client->calls[0]['socketTimeout'])->toBe('7')
+            ->and(ini_get('default_socket_timeout'))->toBe('45');
+    } finally {
+        ini_set('default_socket_timeout', (string) $previous);
+    }
+})->with(['success' => false, 'fault' => true]);
+
+it('converts a SoapFault into a PlcRequestException', function (bool $trace): void {
+    $fault = new SoapFault('s:Server', 'Der Dienst ist nicht verfügbar.');
+    $client = new ScriptedSoapClient(static fn (): never => throw $fault);
+    $transport = new SoapPlcTransport(new RecordingSoapClientFactory($client), trace: $trace);
+
+    try {
+        $transport->call(TRANSPORT_TEST_LOCATION, ServiceMethods::ImportShipment, ['row' => []]);
+        test()->fail('Expected a PlcRequestException.');
+    } catch (PlcRequestException $exception) {
+        expect($exception->method)->toBe(ServiceMethods::ImportShipment)
+            ->and($exception->errorCode)->toBe('s:Server')
+            ->and($exception->errorMessage)->toBe('Der Dienst ist nicht verfügbar.')
+            ->and($exception->getPrevious())->toBe($fault)
+            ->and($exception->getMessage())->toBe('ImportShipment failed [s:Server]: Der Dienst ist nicht verfügbar.')
+            ->and($exception->requestXml)->toBe($trace ? '<request>ImportShipment</request>' : null)
+            ->and($exception->responseXml)->toBe($trace ? '<response>ImportShipment</response>' : null);
+    }
+})->with(['tracing' => true, 'not tracing' => false]);
+
+it('converts a SoapFault raised while loading the WSDL', function (): void {
+    $factory = Mockery::mock(SoapClientFactory::class);
+    $factory->shouldReceive('make')->once()->andThrow(new SoapFault('WSDL', 'SOAP-ERROR: Parsing WSDL: Couldn\'t load'));
+
+    expect(fn () => (new SoapPlcTransport($factory, trace: true))->call(TRANSPORT_TEST_LOCATION, ServiceMethods::ImportShipment, []))
+        ->toThrow(PlcRequestException::class, 'ImportShipment failed [WSDL]: SOAP-ERROR: Parsing WSDL');
+});
+
+it('carries the request and response XML only when tracing is enabled', function (bool $trace): void {
+    $factory = new RecordingSoapClientFactory(ScriptedSoapClient::returning((object) ['errorCode' => null]));
+
+    $response = (new SoapPlcTransport($factory, trace: $trace))->call(TRANSPORT_TEST_LOCATION, ServiceMethods::PerformEndOfDay, []);
+
+    expect($response->requestXml)->toBe($trace ? '<request>PerformEndOfDay</request>' : null)
+        ->and($response->responseXml)->toBe($trace ? '<response>PerformEndOfDay</response>' : null);
+})->with(['tracing' => true, 'not tracing' => false]);
+
+it('lets exceptions other than SoapFault through unchanged', function (): void {
+    $client = new ScriptedSoapClient(static fn (): never => throw new LogicException('no response queued'));
+
+    expect(fn () => (new SoapPlcTransport(new RecordingSoapClientFactory($client)))->call(TRANSPORT_TEST_LOCATION, ServiceMethods::PerformEndOfDay, []))
+        ->toThrow(LogicException::class, 'no response queued');
+});
+
+it('sets the documented SoapClient options from the configuration', function (): void {
+    config()->set('post-plc.soap.connect_timeout', 4);
+    config()->set('post-plc.soap.trace', true);
+
+    expect(DefaultSoapClientFactory::fromConfig()->options(TRANSPORT_TEST_LOCATION))->toBe([
+        'location' => TRANSPORT_TEST_LOCATION,
+        'soap_version' => SOAP_1_1,
+        'exceptions' => true,
+        'encoding' => 'UTF-8',
+        'features' => SOAP_SINGLE_ELEMENT_ARRAYS,
+        'cache_wsdl' => WSDL_CACHE_BOTH,
+        'connection_timeout' => 4,
+        'keep_alive' => true,
+        'trace' => true,
+    ]);
+});
+
+it('builds a SoapClient on the bundled WSDL without network access', function (): void {
+    $client = (new DefaultSoapClientFactory)->make(SoapPlcTransport::bundledWsdl(), TRANSPORT_TEST_LOCATION);
+
+    expect($client)->toBeInstanceOf(SoapClient::class)
+        ->and(implode("\n", $client->__getFunctions()))->toContain('ImportShipmentResponse ImportShipment(ImportShipment $parameters)');
+});
+
+it('binds a replaceable SoapClientFactory and builds the transport from the configuration', function (): void {
+    config()->set('post-plc.soap.wsdl', '/srv/plc/ShippingService.wsdl');
+    config()->set('post-plc.soap.timeout', 5);
+    $factory = new RecordingSoapClientFactory(ScriptedSoapClient::returning(null));
+
+    expect(app(SoapClientFactory::class))->toBeInstanceOf(DefaultSoapClientFactory::class);
+
+    app()->instance(SoapClientFactory::class, $factory);
+    app()->forgetInstance(PlcTransport::class);
+    app(PlcTransport::class)->call(TRANSPORT_TEST_LOCATION, ServiceMethods::PerformEndOfDay, []);
+
+    expect(app(PlcTransport::class))->toBeInstanceOf(SoapPlcTransport::class)
+        ->and($factory->made)->toBe([['wsdl' => '/srv/plc/ShippingService.wsdl', 'location' => TRANSPORT_TEST_LOCATION]]);
 });

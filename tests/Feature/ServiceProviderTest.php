@@ -5,6 +5,7 @@ declare(strict_types=1);
 use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\CustomsRequirementResolver;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\PlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\Contracts\SoapClientFactory;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Facades\LaravelPostPlc as PlcFacade;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
@@ -12,12 +13,13 @@ use AlexanderPoellmann\LaravelPostPlc\Policies\ServicePolicy;
 use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServicesResolver;
 use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnLabelService;
 use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnShipmentFactory;
-use AlexanderPoellmann\LaravelPostPlc\Tests\Support\FakePlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\Transport\DefaultSoapClientFactory;
 use AlexanderPoellmann\LaravelPostPlc\Validation\PickupOrderValidator;
 use AlexanderPoellmann\LaravelPostPlc\Validation\ShipmentValidator;
 
 it('shares the client within a scope and discards response state between scopes', function (): void {
-    app()->instance(PlcTransport::class, FakePlcTransport::responding(['pdfData' => 'private-label']));
+    app()->instance(PlcTransport::class, new FakePlcTransport(['pdfData' => 'private-label']));
     $client = app(LaravelPostPlc::class);
     $resolver = app(AllowedServicesResolver::class);
     $policy = app(ServicePolicy::class);
@@ -37,7 +39,9 @@ it('shares the client within a scope and discards response state between scopes'
 });
 
 it('loads package config and registers package services', function (): void {
-    expect(config('post-plc.endpoints.production'))->toBeString()
+    expect(config('post-plc.endpoints.production'))->toBe('https://plc.post.at/Post.Webservice/ShippingService.svc/secure')
+        ->and(config('post-plc.soap'))->toBe(['wsdl' => null, 'connect_timeout' => 10, 'timeout' => 60, 'trace' => false])
+        ->and(app(SoapClientFactory::class))->toBeInstanceOf(DefaultSoapClientFactory::class)
         ->and(app(LaravelPostPlc::class))->toBeInstanceOf(LaravelPostPlc::class)
         ->and(app(PlcTransport::class))->toBeInstanceOf(PlcTransport::class)
         ->and(app(CustomsRequirementResolver::class))->toBeInstanceOf(CustomsRequirementResolver::class)
@@ -67,5 +71,17 @@ it('keeps the legacy services configuration as a fallback', function (): void {
         ->and($configuration->orgUnitId)->toBe('legacy-unit')
         ->and($configuration->orgUnitGuid)->toBe('legacy-guid')
         ->and($configuration->identifier)->toBe('legacy-app')
-        ->and($configuration->sandbox)->toBeTrue();
+        ->and($configuration->sandbox)->toBeTrue()
+        ->and($configuration->endpoint())->toBe('https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure');
+});
+
+it('identifies cached capabilities by the service address', function (): void {
+    $configuration = PlcConfiguration::fromConfig();
+
+    expect($configuration->cacheIdentity())->toBe(hash('sha256', implode('|', [
+        'https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure',
+        '123456',
+        '654321',
+        '00000000-0000-0000-0000-000000000001',
+    ])));
 });

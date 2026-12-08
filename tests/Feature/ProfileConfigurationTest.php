@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
-use AlexanderPoellmann\LaravelPostPlc\Tests\Support\FakePlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
 
 it('creates independent clients from named PLC profiles', function (): void {
     config()->set('post-plc.profiles.store-b', [
@@ -17,7 +17,7 @@ it('creates independent clients from named PLC profiles', function (): void {
 
     $base = new LaravelPostPlc(
         new PlcConfiguration('base', '100', '101', 'base-guid', false, 'https://plc.invalid', 'https://sandbox.invalid'),
-        FakePlcTransport::responding(),
+        new FakePlcTransport,
     );
     $profile = $base->forProfile('store-b');
 

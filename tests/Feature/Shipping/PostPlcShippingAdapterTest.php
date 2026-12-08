@@ -13,7 +13,7 @@ use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\ShipmentValidationException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Shipping\PostPlcShippingAdapter;
-use AlexanderPoellmann\LaravelPostPlc\Tests\Support\FakePlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\ValueObjects\ProductCode;
 use AlexanderPoellmann\Shipping\Contracts\CancelsShipments;
 use AlexanderPoellmann\Shipping\Contracts\Carrier;
@@ -29,7 +29,7 @@ beforeEach(function (): void {
         recipient: new Address('Recipient', 'Street', '4020', 'Linz', 'at'),
         parcels: [new Parcel(1200)],
     );
-    $this->transport = FakePlcTransport::responding([
+    $this->transport = new FakePlcTransport([
         'ImportShipmentResult' => ['ColloRow' => [
             'ColloCodeList' => ['ColloCodeRow' => ['Code' => '00123', 'NumberTypeID' => 1]],
         ]],
@@ -48,7 +48,7 @@ it('implements only the shared capabilities exposed cleanly by PLC', function ()
 });
 
 it('translates a neutral shipment into PLC DTOs, converts the shipping date to Austrian local time and normalizes tracking and PDF label data', function (): void {
-    $transport = FakePlcTransport::responding([
+    $transport = new FakePlcTransport([
         'ImportShipmentResult' => [
             'ColloRow' => [
                 'Weight' => 1.2,
@@ -192,7 +192,7 @@ it('rejects image printers which require the native image operation', function (
 })->with([PrinterLanguages::JPEG, PrinterLanguages::GIF, PrinterLanguages::PNG]);
 
 it('normalizes combined PDF and ZPL documents without linking a batch to one parcel', function (): void {
-    $transport = FakePlcTransport::responding([
+    $transport = new FakePlcTransport([
         'ImportShipmentResult' => ['ColloRow' => [
             ['ColloCodeList' => ['ColloCodeRow' => [
                 ['Code' => ' ', 'NumberTypeID' => 1],
@@ -219,7 +219,7 @@ it('normalizes combined PDF and ZPL documents without linking a batch to one par
 });
 
 it('returns the first usable tracking code per parcel in response order', function (): void {
-    $transport = FakePlcTransport::responding([
+    $transport = new FakePlcTransport([
         'ImportShipmentResult' => ['ColloRow' => [
             ['ColloCodeList' => ['ColloCodeRow' => ['Code' => '0001', 'NumberTypeID' => 1]]],
             ['ColloCodeList' => []],
@@ -236,7 +236,7 @@ it('returns one tracking number per parcel from a Post-shaped ColloCodeRow respo
     $code = static fn (string $value, string $type): object => (object) [
         'Code' => $value, 'NumberTypeID' => $type, 'OUCarrierThirdPartyID' => 'OEPAG',
     ];
-    $transport = FakePlcTransport::responding([
+    $transport = new FakePlcTransport([
         'ImportShipmentResult' => (object) ['ColloRow' => [
             (object) ['ColloCodeList' => (object) ['ColloCodeRow' => [$code('PARCEL-1', '1'), $code('PARCEL-1-ALIAS', '2')]]],
             (object) ['ColloCodeList' => (object) ['ColloCodeRow' => [$code('PARCEL-2', '1'), $code('PARCEL-2-ALIAS', '2')]]],
@@ -259,7 +259,7 @@ it('allows a printer configuration without labels', function (): void {
 });
 
 it('reports PLC errors before attempting label decoding', function (): void {
-    $transport = FakePlcTransport::responding(['errorCode' => '10055', 'errorMessage' => 'Product unavailable', 'pdfData' => '!invalid!']);
+    $transport = new FakePlcTransport(['errorCode' => '10055', 'errorMessage' => 'Product unavailable', 'pdfData' => '!invalid!']);
     $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10');
 
     try {
@@ -274,7 +274,7 @@ it('reports PLC errors before attempting label decoding', function (): void {
 });
 
 it('rejects invalid or empty decoded PDF data as a PLC error', function (string $data): void {
-    $transport = FakePlcTransport::responding(['pdfData' => $data]);
+    $transport = new FakePlcTransport(['pdfData' => $data]);
     $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10');
     expect(fn () => $adapter->createShipment($this->shipment))->toThrow(PlcRequestException::class, 'invalid_label_data');
     expect($transport->calls)->toHaveCount(1);
@@ -305,7 +305,7 @@ it('uses the supplied profile for credentials and endpoint without changing the 
     $adapter->withPrinter(PrinterLanguages::ZPL2)->forProduct('10')->createShipment($this->shipment);
     app(PostPlcShippingAdapter::class)->forProduct('10')->createShipment($this->shipment);
 
-    expect($this->transport->calls[0]['endpoint'])->toBe('https://warehouse.example.test/plc')
+    expect($this->transport->calls[0]['location'])->toBe('https://warehouse.example.test/plc')
         ->and($this->transport->calls[0]['payload']['row'])->toMatchArray([
             'ClientID' => 'warehouse-client', 'OrgUnitID' => 'warehouse-unit', 'OrgUnitGuid' => 'warehouse-guid', 'CustomerProduct' => 'Warehouse',
         ])

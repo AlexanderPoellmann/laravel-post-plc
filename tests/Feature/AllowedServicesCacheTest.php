@@ -7,14 +7,13 @@ use AlexanderPoellmann\LaravelPostPlc\Contracts\PlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServicesResolver;
-use AlexanderPoellmann\LaravelPostPlc\Tests\Support\FakePlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
-use RicorocksDigitalAgency\Soap\Response\Response;
 
 it('caches allowed services per account and country and supports a fresh lookup', function (): void {
     config()->set('post-plc.capabilities.cache.enabled', true);
-    $transport = FakePlcTransport::responding([
+    $transport = new FakePlcTransport([
         'CarrierServiceRow' => [
             'ThirdPartyID' => '45',
             'Name' => 'Paket Premium International',
@@ -36,7 +35,7 @@ it('caches allowed services per account and country and supports a fresh lookup'
 });
 
 it('shares normalized country lookups and supports explicit invalidation', function (): void {
-    $transport = FakePlcTransport::responding(['CarrierServiceRow' => ['ThirdPartyID' => '45', 'Contract' => true]]);
+    $transport = new FakePlcTransport(['CarrierServiceRow' => ['ThirdPartyID' => '45', 'Contract' => true]]);
     $resolver = new AllowedServicesResolver(new LaravelPostPlc(transport: $transport), new Repository(new ArrayStore));
 
     $resolver->forCountries([' de ', 'FR', 'DE']);
@@ -49,7 +48,7 @@ it('shares normalized country lookups and supports explicit invalidation', funct
 
 it('isolates cached capabilities by account and endpoint', function (): void {
     $cache = new Repository(new ArrayStore);
-    $transport = FakePlcTransport::responding(['CarrierServiceRow' => ['ThirdPartyID' => '28', 'Contract' => false]]);
+    $transport = new FakePlcTransport(['CarrierServiceRow' => ['ThirdPartyID' => '28', 'Contract' => false]]);
     foreach ([['one', false], ['two', false], ['one', true]] as [$guid, $sandbox]) {
         $client = new LaravelPostPlc(new PlcConfiguration('test', '1', '2', $guid, $sandbox, 'https://plc.invalid', 'https://sandbox.invalid'), $transport);
         (new AllowedServicesResolver($client, $cache))->forCountries('AT');
@@ -59,7 +58,7 @@ it('isolates cached capabilities by account and endpoint', function (): void {
 });
 
 it('uses the configured cache through the container', function (): void {
-    $transport = FakePlcTransport::responding(['CarrierServiceRow' => ['ThirdPartyID' => '28', 'Contract' => false]]);
+    $transport = new FakePlcTransport(['CarrierServiceRow' => ['ThirdPartyID' => '28', 'Contract' => false]]);
     app()->instance(PlcTransport::class, $transport);
     app()->instance(Illuminate\Contracts\Cache\Repository::class, new Repository(new ArrayStore));
     $resolver = app(AllowedServicesResolver::class);
@@ -71,29 +70,26 @@ it('uses the configured cache through the container', function (): void {
 });
 
 it('refreshes the cached capabilities after an explicit fresh lookup', function (): void {
-    $transport = Mockery::mock(PlcTransport::class);
-    foreach (['10', '28'] as $code) {
-        $transport->shouldReceive('call')->once()->ordered()->andReturn(Response::new([
-            'CarrierServiceRow' => ['ThirdPartyID' => $code, 'Contract' => false],
-        ]));
-    }
+    $transport = (new FakePlcTransport)->sequence(
+        ['CarrierServiceRow' => ['ThirdPartyID' => '10', 'Contract' => false]],
+        ['CarrierServiceRow' => ['ThirdPartyID' => '28', 'Contract' => false]],
+    );
     $resolver = new AllowedServicesResolver(new LaravelPostPlc(transport: $transport), new Repository(new ArrayStore));
 
     expect($resolver->forCountries('AT')->productCodes())->toBe(['10'])
         ->and($resolver->forCountries('AT', fresh: true)->productCodes())->toBe(['28'])
         ->and($resolver->forCountries('AT')->productCodes())->toBe(['28']);
+    $transport->assertSentCount(2);
 });
 
 it('does not cache PLC capability errors as an empty product catalog', function (): void {
-    $transport = Mockery::mock(PlcTransport::class);
-    $transport->shouldReceive('call')->once()->ordered()->andReturn(Response::new([
-        'errorCode' => 'SN#10015', 'errorMessage' => 'Service unavailable',
-    ]));
-    $transport->shouldReceive('call')->once()->ordered()->andReturn(Response::new([
-        'CarrierServiceRow' => ['ThirdPartyID' => '28', 'Contract' => false],
-    ]));
+    $transport = (new FakePlcTransport)->sequence(
+        ['errorCode' => 'SN#10015', 'errorMessage' => 'Service unavailable'],
+        ['CarrierServiceRow' => ['ThirdPartyID' => '28', 'Contract' => false]],
+    );
     $resolver = new AllowedServicesResolver(new LaravelPostPlc(transport: $transport), new Repository(new ArrayStore));
 
     expect(fn () => $resolver->forCountries('AT'))->toThrow(PlcRequestException::class, 'SN#10015');
     expect($resolver->forCountries('AT')->productCodes())->toBe(['28']);
+    $transport->assertSentCount(2);
 });

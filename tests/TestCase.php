@@ -6,7 +6,6 @@ namespace AlexanderPoellmann\LaravelPostPlc\Tests;
 
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlcServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
-use RicorocksDigitalAgency\Soap\Providers\SoapServiceProvider;
 use Spatie\LaravelData\LaravelDataServiceProvider;
 
 abstract class TestCase extends Orchestra
@@ -15,7 +14,6 @@ abstract class TestCase extends Orchestra
     {
         return [
             LaravelDataServiceProvider::class,
-            SoapServiceProvider::class,
             LaravelPostPlcServiceProvider::class,
         ];
     }

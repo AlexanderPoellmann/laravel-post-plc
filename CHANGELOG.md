@@ -4,6 +4,13 @@ All notable changes to `laravel-post-plc` will be documented in this file.
 
 ## Unreleased
 
+- **Breaking:** call PLC through a native `SoapClient` transport instead of `ricorocks-digital-agency/soap`, which was removed. `request()` and `getResponse()` return the package's `PlcResponse`, and `PlcTransport::call(string $location, ServiceMethods $method, array $payload): PlcResponse` has a new signature. See `UPGRADING.md`.
+- **Breaking:** `post-plc.endpoints.*` are the PLC service addresses (`…/ShippingService.svc/secure`), sent as `SoapClient`'s `location`. An old `?wsdl` value throws `InvalidPlcConfiguration` when the configuration loads.
+- Add: Post's WSDL and XSDs are bundled in `resources/wsdl/` and loaded locally; `PLC_WSDL` (`post-plc.soap.wsdl`) selects another copy.
+- **Breaking:** `SoapClient` uses `SOAP_SINGLE_ELEMENT_ARRAYS` (a one-item list is a one-element array), a connection timeout (`PLC_CONNECT_TIMEOUT`, 10 s) and a response timeout (`PLC_TIMEOUT`, 60 s), WSDL caching and optional tracing (`PLC_TRACE`).
+- **Breaking:** a `SoapFault` becomes `PlcRequestException`, with the fault code as `errorCode`, the fault string as `errorMessage` and the fault as the previous exception.
+- Add: `LaravelPostPlc::fake()` and the public `Testing\FakePlcTransport` (`responding()`, `sequence()`, `using()`, `failing()`, `assertSent()`, `assertSentCount()`, `assertNothingSent()`) for application tests.
+
 - Fix: dates are sent as `xs:dateTime` (`2026-12-09T13:00:00`); previously `2026-12-09 13:00:00` violated the PLC schema.
 - Change: dates are converted to Austrian local time (configurable via `post-plc.timezone`) and sent without an offset; `DATE_ATOM` with an offset is no longer used.
 - Add: `DocumentDate` and the pickup `Date` accept `DateTimeInterface`; invalid date strings are reported by the validators.

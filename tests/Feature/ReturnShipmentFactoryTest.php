@@ -6,13 +6,13 @@ use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnShipmentFactory;
-use AlexanderPoellmann\LaravelPostPlc\Tests\Support\FakePlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\ShipmentFixtures;
 
 it('builds a domestic return by reversing the customer and return recipient roles', function (): void {
     $client = new LaravelPostPlc(
         new PlcConfiguration('test', '1', '2', 'guid', false, 'https://plc.invalid', 'https://sandbox.invalid'),
-        FakePlcTransport::responding(),
+        new FakePlcTransport,
     );
     $customer = ShipmentFixtures::address('AT', true);
     $warehouse = ShipmentFixtures::address('AT', true);
@@ -28,7 +28,7 @@ it('builds a domestic return by reversing the customer and return recipient role
 it('requires an explicit product for international returns', function (): void {
     $client = new LaravelPostPlc(
         new PlcConfiguration('test', '1', '2', 'guid', false, 'https://plc.invalid', 'https://sandbox.invalid'),
-        FakePlcTransport::responding(),
+        new FakePlcTransport,
     );
 
     expect(fn () => (new ReturnShipmentFactory($client))->fromAddresses(

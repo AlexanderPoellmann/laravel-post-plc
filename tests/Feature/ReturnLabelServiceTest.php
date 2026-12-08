@@ -12,12 +12,12 @@ use AlexanderPoellmann\LaravelPostPlc\Exceptions\ShipmentValidationException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnLabelService;
 use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnShipmentFactory;
-use AlexanderPoellmann\LaravelPostPlc\Tests\Support\FakePlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\ShipmentFixtures;
 use AlexanderPoellmann\LaravelPostPlc\Validation\ShipmentValidator;
 
 it('creates a QR return through ImportShipmentAndGenerateBarcode', function (): void {
-    $transport = FakePlcTransport::responding([
+    $transport = new FakePlcTransport([
         'ImportShipmentAndGenerateBarcodeResult' => [],
         'qrCode' => 'base64-qr',
         'code128' => 'base64-code128',
@@ -39,7 +39,7 @@ it('creates a QR return through ImportShipmentAndGenerateBarcode', function (): 
 });
 
 it('rejects QR generation for a known international return product', function (): void {
-    $transport = FakePlcTransport::responding();
+    $transport = new FakePlcTransport;
     $client = new LaravelPostPlc(
         new PlcConfiguration('test', '1', '2', 'guid', false, 'https://plc.invalid', 'https://sandbox.invalid'),
         $transport,
@@ -56,7 +56,7 @@ it('rejects QR generation for a known international return product', function ()
 });
 
 it('creates a printable international return with explicit parcel weights', function (): void {
-    $transport = FakePlcTransport::responding(['pdfData' => 'base64-pdf']);
+    $transport = new FakePlcTransport(['pdfData' => 'base64-pdf']);
     $client = new LaravelPostPlc(transport: $transport);
     $outbound = (new Shipment)->using(PostProductCodes::PaketPremiumInternational)
         ->to(ShipmentFixtures::address('DE', true))->get();
@@ -79,7 +79,7 @@ it('creates a printable international return with explicit parcel weights', func
 });
 
 it('supports the documented Business Paketmarke QR workflow', function (): void {
-    $transport = FakePlcTransport::responding(['qrCode' => 'base64-qr']);
+    $transport = new FakePlcTransport(['qrCode' => 'base64-qr']);
     $shipment = (new Shipment)->using(PostProductCodes::PaketOesterreich)
         ->withPrinter()->to(ShipmentFixtures::address())
         ->withFeatures([FeatureRow::businessParcelStamp()])->get();
@@ -89,7 +89,7 @@ it('supports the documented Business Paketmarke QR workflow', function (): void 
 });
 
 it('rejects invalid return shipments before calling PLC', function (): void {
-    $transport = FakePlcTransport::responding();
+    $transport = new FakePlcTransport;
     $shipment = (new Shipment)->using(PostProductCodes::Retourpaket)->to(ShipmentFixtures::address('DE'))->get();
     $service = new ReturnLabelService(new LaravelPostPlc(transport: $transport), app(ShipmentValidator::class));
 

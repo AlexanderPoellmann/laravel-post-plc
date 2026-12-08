@@ -39,6 +39,31 @@ PLC_SANDBOX=true
 
 The legacy `services.post-plc` configuration remains supported as a fallback.
 
+### Endpoints, WSDL and timeouts
+
+```php
+// config/post-plc.php
+'endpoints' => [
+    'production' => env('PLC_ENDPOINT', 'https://plc.post.at/Post.Webservice/ShippingService.svc/secure'),
+    'sandbox' => env('PLC_SANDBOX_ENDPOINT', 'https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure'),
+],
+
+'soap' => [
+    // null: the WSDL bundled with the package. Otherwise a local path or URL.
+    'wsdl' => env('PLC_WSDL'),
+    'connect_timeout' => (int) env('PLC_CONNECT_TIMEOUT', 10),
+    'timeout' => (int) env('PLC_TIMEOUT', 60),
+    'trace' => (bool) env('PLC_TRACE', false),
+],
+```
+
+- **Endpoints** are the PLC service addresses; `PLC_SANDBOX` selects one. They are sent as `SoapClient`'s `location`. A profile can override them with its own `endpoints`. A WSDL address (ending in `?wsdl`) is rejected with `InvalidPlcConfiguration`.
+- **WSDL:** the package ships Post's WSDL and XSDs in `resources/wsdl/` and loads them locally, so no schema is downloaded from Post at runtime. Set `PLC_WSDL` to a path or URL to use another copy, for example `https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl`.
+- **Timeouts** are in seconds. `connect_timeout` limits the connection to Post; `timeout` limits the wait for Post's response (it sets `default_socket_timeout` for the duration of the call). Creating a shipment can take several seconds, so do not set `timeout` too low: a timeout after Post received the request can leave a shipment you do not know about.
+- **Trace:** with `PLC_TRACE=true`, `PlcResponse` and `PlcRequestException` carry the raw request and response XML. The XML contains your credentials and the label data, so enable it only for debugging and do not log it unfiltered.
+
+`soap.*` applies to all profiles. The `SoapClient` is created by the `SoapClientFactory` contract (`DefaultSoapClientFactory` by default, with `SOAP_SINGLE_ELEMENT_ARRAYS`, WSDL caching and keep-alive); bind your own implementation to change the client options.
+
 ## Shared shipping contracts
 
 `PostPlcShippingAdapter` implements `Carrier` and `CreatesShipments` from `alexanderpoellmann/shipping-contracts`. Its carrier identifier is `post-plc`. Select the Austrian Post product on the adapter; the shared shipment contains only addresses, parcels, an optional reference and an optional shipping date.
@@ -89,7 +114,7 @@ The adapter supports PDF, ZPL2, PDFZPL2 and None through `ImportShipment`. JPEG,
 
 Weights are converted from grams to kilograms. Dimensions are rounded up from millimeters to whole centimeters. The shared reference maps to both PLC `Number` and `OUShipperReference1`, so it must satisfy the 50-character `Number` limit. The shipping date maps to `ShippingDateTimeFrom`, converted to Austrian local time and sent without an offset: a shipping date of `2026-09-25 10:30:00 UTC` is sent as `2026-09-25T12:30:00` (see [Dates and time zone](#dates-and-time-zone)).
 
-The adapter runs `ShipmentValidator` before sending and throws `ShipmentValidationException` for invalid PLC input. A missing product throws `LogicException`; invalid product or printer configuration throws `InvalidArgumentException`. PLC error responses and invalid PDF encoding throw `PlcRequestException`; transport exceptions propagate. Creation is not automatically retried. Use the native shipment API below for customs articles, additional services, return settings and other PLC fields that the shared shipment cannot express.
+The adapter runs `ShipmentValidator` before sending and throws `ShipmentValidationException` for invalid PLC input. A missing product throws `LogicException`; invalid product or printer configuration throws `InvalidArgumentException`. PLC error responses, invalid PDF encoding and failed calls (a `SoapFault`, available as `getPrevious()`) throw `PlcRequestException`. Creation is not automatically retried. Use the native shipment API below for customs articles, additional services, return settings and other PLC fields that the shared shipment cannot express.
 
 Laravel registers the concrete adapter as a scoped service under the shared `shipping.adapters` tag. It does not bind `Carrier` or any capability interface globally, so applications can discover both Post and DPD adapters and select the needed concrete service:
 
@@ -413,6 +438,38 @@ $shipment = (new Shipment)
 
 Use `ColloArticleRow::documents()` and `ColloArticleRow::goods()` for customs contents.
 
+## Testing your application
+
+`LaravelPostPlc::fake()` replaces the PLC transport, in the spirit of `Http::fake()`. Every call is recorded and answered without contacting Post. A response is what `SoapClient` would return, as an array or object:
+
+```php
+use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
+use AlexanderPoellmann\LaravelPostPlc\Facades\LaravelPostPlc;
+
+$plc = LaravelPostPlc::fake([
+    'ImportShipmentResult' => ['ColloRow' => [
+        ['ColloCodeList' => ['ColloCodeRow' => [['Code' => '1000000000000000000001', 'NumberTypeID' => 213]]]],
+    ]],
+    'pdfData' => base64_encode('%PDF-1.4'),
+]);
+
+// ... run the code that creates the shipment ...
+
+$plc->assertSent(ServiceMethods::ImportShipment, fn (array $payload): bool => $payload['row']['Number'] === 'ORDER-42');
+$plc->assertSentCount(1);
+```
+
+`fake()` binds the fake into the container and forgets the scoped client, `AllowedServicesResolver`, `ReturnLabelService` and `PostPlcShippingAdapter`, so services resolved afterwards use it. It returns `AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport`, which you can also construct yourself and pass to `new LaravelPostPlc(transport: $fake)`:
+
+| Method | Behaviour |
+|---|---|
+| `responding($response)` | Every call returns `$response`. `fake($response)` and `new FakePlcTransport($response)` do the same. |
+| `sequence($first, $second, ...)` | Calls return the responses in order; an exception in the list is thrown; a call after the last one throws `LogicException`. |
+| `using(fn (ServiceMethods $method, array $payload) => [...])` | Computes each response. `fake($callable)` does the same. |
+| `failing(new PlcRequestException(...))` | Every call throws the exception, like a failed call. |
+| `calls` | The recorded calls: `location`, `method`, `payload`. |
+| `assertSent($method, ?$payloadCheck)`, `assertSentCount($count)`, `assertNothingSent()` | PHPUnit assertions, usable in Pest and PHPUnit tests. |
+
 ## Tracking / fulfillment updates
 
 Tracking is not a PLC SOAP operation. This package therefore does not invent a polling method on the PLC client. Austrian Post exposes tracking through separate customer interfaces/APIs; once credentials for that interface are available it should be integrated behind a separate tracking boundary so PLC label creation and carrier status synchronization remain independent.
@@ -425,7 +482,7 @@ composer analyse
 composer format:test
 ```
 
-The test suite uses Pest and isolates the SOAP boundary through `PlcTransport`.
+The test suite uses Pest and isolates the SOAP boundary through `PlcTransport`. The contract tests in `tests/Contract` run requests and responses through a real `SoapClient` on the bundled WSDL; `vendor/bin/pest --group=live` compares the bundled WSDL with the one Post currently serves.
 
 ## Changelog
 

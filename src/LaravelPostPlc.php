@@ -13,27 +13,28 @@ use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentReturnImageResult;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\InvalidPlcConfiguration;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
 use AlexanderPoellmann\LaravelPostPlc\Support\PayloadNormalizer;
-use AlexanderPoellmann\LaravelPostPlc\Transport\SoapPlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
 use Illuminate\Support\Collection;
 use LogicException;
-use RicorocksDigitalAgency\Soap\Response\Response;
 use Spatie\LaravelData\Data;
 
 class LaravelPostPlc
 {
     protected ?ServiceMethods $method = null;
 
-    protected ?Response $response = null;
+    protected ?PlcResponse $response = null;
 
     public function __construct(
         protected ?PlcConfiguration $configuration = null,
         protected ?PlcTransport $transport = null,
     ) {
         $this->configuration ??= PlcConfiguration::fromConfig();
-        $this->transport ??= new SoapPlcTransport;
+        $this->transport ??= app(PlcTransport::class);
     }
 
+    /** The service address requests are sent to. */
     public function endpoint(): string
     {
         return $this->configuration->endpoint();
@@ -87,8 +88,10 @@ class LaravelPostPlc
 
     /**
      * @param  Data|array<string, mixed>  $data
+     *
+     * @throws PlcRequestException when the call fails
      */
-    public function request(ServiceMethods $method, Data|array $data, bool $asRow = false): Response
+    public function request(ServiceMethods $method, Data|array $data, bool $asRow = false): PlcResponse
     {
         $this->method = $method;
         $this->response = null;
@@ -102,7 +105,7 @@ class LaravelPostPlc
     }
 
     /**
-     * Backward-compatible wrapper. New code can use request() when the raw SOAP
+     * Backward-compatible wrapper. New code can use request() when the
      * response is useful immediately.
      *
      * @param  Data|array<string, mixed>  $data
@@ -112,7 +115,7 @@ class LaravelPostPlc
         $this->request($method, $data, $as_row);
     }
 
-    public function getResponse(): ?Response
+    public function getResponse(): ?PlcResponse
     {
         return $this->response;
     }
@@ -129,7 +132,7 @@ class LaravelPostPlc
             return [];
         }
 
-        return PayloadNormalizer::response($this->response->response);
+        return $this->response->toArray();
     }
 
     /** @return Collection<string, mixed> */

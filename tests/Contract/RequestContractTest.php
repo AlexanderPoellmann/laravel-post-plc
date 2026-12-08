@@ -28,12 +28,14 @@ use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterEncoding;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterLanguages;
 use AlexanderPoellmann\LaravelPostPlc\Enums\SecurePickupLocationTypes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Support\PayloadNormalizer;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\CapturingSoapClient;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\ContractData;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\PlcSoapFake;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\WireContract;
+use AlexanderPoellmann\LaravelPostPlc\Transport\SoapPlcTransport;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\DataCollection;
 
@@ -44,7 +46,7 @@ use Spatie\LaravelData\DataCollection;
  */
 function sendThroughContractClient(ServiceMethods $method, Data $data, bool $asRow): array
 {
-    $client = PlcSoapFake::install();
+    $client = PlcSoapFake::install()->respondWithEmptyResponse($method->value);
 
     app(LaravelPostPlc::class)->request($method, $data, $asRow);
 
@@ -155,8 +157,44 @@ it('sends a schema-valid body', function (ServiceMethods $method, Closure $data,
         ->and($client->lastRequest()['method'])->toBe($method->value)
         ->and($body->documentElement?->localName)->toBe($method->value)
         ->and($body->documentElement?->namespaceURI)->toBe('http://post.ondot.at')
-        ->and($client->requestedWsdl)->toBe(config('post-plc.endpoints.sandbox'));
+        ->and($client->requestedLocation)->toBe('https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure')
+        ->and($client->requestedWsdl)->toBe(SoapPlcTransport::bundledWsdl())
+        ->and($client->requestedOptions['features'] & SOAP_SINGLE_ELEMENT_ARRAYS)->toBe(SOAP_SINGLE_ELEMENT_ARRAYS);
 })->with('operations');
+
+it('creates the SoapClient for the configured service address with the package\'s options', function (): void {
+    ['client' => $client] = sendThroughContractClient(ServiceMethods::PerformEndOfDay, new PerformEndOfDayRequest(...contractCredentials()), false);
+
+    expect($client->requestedWsdl)->toBe(SoapPlcTransport::bundledWsdl())
+        ->and(realpath((string) $client->requestedWsdl))->toBe(realpath(dirname(__DIR__, 2).'/resources/wsdl/ShippingService.wsdl'))
+        ->and($client->requestedLocation)->toBe(config('post-plc.endpoints.sandbox'))
+        ->and($client->requestedOptions)->toBe([
+            'location' => 'https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure',
+            'soap_version' => SOAP_1_1,
+            'exceptions' => true,
+            'encoding' => 'UTF-8',
+            'features' => SOAP_SINGLE_ELEMENT_ARRAYS,
+            'cache_wsdl' => WSDL_CACHE_BOTH,
+            'connection_timeout' => 10,
+            'keep_alive' => true,
+            'trace' => false,
+        ]);
+});
+
+it('sends production requests to the production service address', function (): void {
+    config()->set('post-plc.sandbox', false);
+    $client = PlcSoapFake::install()->respondWithEmptyResponse('PerformEndOfDay');
+
+    app(LaravelPostPlc::class)->request(ServiceMethods::PerformEndOfDay, new PerformEndOfDayRequest(...contractCredentials()));
+
+    expect($client->requestedLocation)->toBe('https://plc.post.at/Post.Webservice/ShippingService.svc/secure');
+});
+
+it('refuses to answer a request without a queued response', function (): void {
+    PlcSoapFake::install();
+
+    app(LaravelPostPlc::class)->request(ServiceMethods::PerformEndOfDay, new PerformEndOfDayRequest(...contractCredentials()));
+})->throws(LogicException::class, 'no response queued for PerformEndOfDay');
 
 it('drops nothing on the wire', function (ServiceMethods $method, Closure $data, bool $asRow): void {
     ['payload' => $payload, 'body' => $body] = sendThroughContractClient($method, $data(), $asRow);
@@ -209,11 +247,14 @@ it('rejects ImportPickupOrder, which is not a PLC operation', function (): void 
         ),
     );
 
-    app(LaravelPostPlc::class)->request(ServiceMethods::ImportPickupOrder, $request);
-})->throws(SoapFault::class, 'Function ("ImportPickupOrder") is not a valid method for this service');
+    expect(fn () => app(LaravelPostPlc::class)->request(ServiceMethods::ImportPickupOrder, $request))->toThrow(
+        fn (PlcRequestException $exception) => expect($exception->getMessage())->toContain('Function ("ImportPickupOrder") is not a valid method for this service')
+            ->and($exception->getPrevious())->toBeInstanceOf(SoapFault::class),
+    );
+});
 
 it('notices a key that SoapClient silently drops', function (): void {
-    $client = PlcSoapFake::install();
+    $client = PlcSoapFake::install()->respondWithEmptyResponse('PerformEndOfDay');
 
     app(LaravelPostPlc::class)->request(ServiceMethods::PerformEndOfDay, [...contractCredentials(), 'orgUnitGUID' => 'x']);
 

@@ -4,10 +4,21 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\Configuration;
 
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\InvalidPlcConfiguration;
 use InvalidArgumentException;
 
 final readonly class PlcConfiguration
 {
+    public const string PRODUCTION_ENDPOINT = 'https://plc.post.at/Post.Webservice/ShippingService.svc/secure';
+
+    public const string SANDBOX_ENDPOINT = 'https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure';
+
+    /**
+     * @param  string  $productionEndpoint  the production service address, sent as SoapClient's location
+     * @param  string  $sandboxEndpoint  the sandbox service address, sent as SoapClient's location
+     *
+     * @throws InvalidPlcConfiguration when an endpoint is a WSDL address (…?wsdl)
+     */
     public function __construct(
         public string $identifier,
         public string $clientId,
@@ -17,7 +28,10 @@ final readonly class PlcConfiguration
         public string $productionEndpoint,
         public string $sandboxEndpoint,
         public ?string $profile = null,
-    ) {}
+    ) {
+        self::assertServiceAddress('production', $productionEndpoint, self::PRODUCTION_ENDPOINT);
+        self::assertServiceAddress('sandbox', $sandboxEndpoint, self::SANDBOX_ENDPOINT);
+    }
 
     public static function fromConfig(?string $profile = null): self
     {
@@ -38,12 +52,13 @@ final readonly class PlcConfiguration
             orgUnitId: (string) ($values['org_unit_id'] ?? config('post-plc.org_unit_id') ?? config('services.post-plc.org-unit-id', '')),
             orgUnitGuid: (string) ($values['org_unit_guid'] ?? config('post-plc.org_unit_guid') ?? config('services.post-plc.org-unit-guid', '')),
             sandbox: (bool) ($values['sandbox'] ?? config('post-plc.sandbox') ?? config('services.post-plc.sandbox', false)),
-            productionEndpoint: (string) ($values['endpoints']['production'] ?? config('post-plc.endpoints.production', 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl')),
-            sandboxEndpoint: (string) ($values['endpoints']['sandbox'] ?? config('post-plc.endpoints.sandbox', 'https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc?wsdl')),
+            productionEndpoint: (string) ($values['endpoints']['production'] ?? config('post-plc.endpoints.production') ?? self::PRODUCTION_ENDPOINT),
+            sandboxEndpoint: (string) ($values['endpoints']['sandbox'] ?? config('post-plc.endpoints.sandbox') ?? self::SANDBOX_ENDPOINT),
             profile: is_string($profile) && $profile !== '' ? $profile : null,
         );
     }
 
+    /** The service address of the selected environment. */
     public function endpoint(): string
     {
         return $this->sandbox ? $this->sandboxEndpoint : $this->productionEndpoint;
@@ -74,5 +89,12 @@ final readonly class PlcConfiguration
             $this->orgUnitId,
             $this->orgUnitGuid,
         ]));
+    }
+
+    private static function assertServiceAddress(string $environment, string $endpoint, string $example): void
+    {
+        if (preg_match('/\?(?:single)?wsdl$/i', trim($endpoint)) === 1) {
+            throw InvalidPlcConfiguration::wsdlEndpoint($environment, $endpoint, $example);
+        }
     }
 }

@@ -17,9 +17,26 @@ return [
      */
     'timezone' => env('PLC_TIMEZONE', 'Europe/Vienna'),
 
+    /*
+     * PLC service addresses, sent as SoapClient's location. These are not WSDL
+     * addresses: a value ending in ?wsdl is rejected.
+     */
     'endpoints' => [
-        'production' => env('PLC_ENDPOINT', 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl'),
-        'sandbox' => env('PLC_SANDBOX_ENDPOINT', 'https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc?wsdl'),
+        'production' => env('PLC_ENDPOINT', 'https://plc.post.at/Post.Webservice/ShippingService.svc/secure'),
+        'sandbox' => env('PLC_SANDBOX_ENDPOINT', 'https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure'),
+    ],
+
+    /*
+     * SOAP client settings, shared by all profiles. Timeouts are in seconds.
+     * With trace enabled, PlcResponse and PlcRequestException carry the raw
+     * request and response XML, which contains credentials and label data.
+     */
+    'soap' => [
+        // null: the WSDL bundled with the package. Otherwise a local path or URL.
+        'wsdl' => env('PLC_WSDL'),
+        'connect_timeout' => (int) env('PLC_CONNECT_TIMEOUT', 10),
+        'timeout' => (int) env('PLC_TIMEOUT', 60),
+        'trace' => (bool) env('PLC_TRACE', false),
     ],
 
     /*
@@ -33,6 +50,11 @@ return [
         //     'org_unit_guid' => env('PLC_WAREHOUSE_AT_ORG_UNIT_GUID'),
         //     'identifier' => env('PLC_WAREHOUSE_AT_IDENTIFIER', 'Laravel-Post-PLC'),
         //     'sandbox' => env('PLC_WAREHOUSE_AT_SANDBOX', false),
+        //     // Optional: service addresses for this profile only.
+        //     'endpoints' => [
+        //         'production' => 'https://plc.post.at/Post.Webservice/ShippingService.svc/secure',
+        //         'sandbox' => 'https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure',
+        //     ],
         // ],
     ],
 
