@@ -4,6 +4,7 @@ All notable changes to `laravel-post-plc` will be documented in this file.
 
 ## Unreleased
 
+- Fix: read tracking codes from `ColloCodeRow`, the item element of `ArrayOfColloCodeRow` in the PLC schema. Before this, every successful `ImportShipment*`/`CompleteGroupageShipment` response failed to hydrate after the shipment had been created.
 - Fix: send the org unit GUID of `ShipmentRow` as `OrgUnitGuid`, the element name in the PLC schema (https://plc.post.at/Post.Webservice/ShippingService.svc?xsd=xsd0, complexType `ShipmentRow`). The 2.0 entry below wrongly listed `OrgUnitGUID` as an exact wire name: the schema has no `OrgUnitGUID`, and because SOAP element names are case-sensitive, `ImportShipment` failed with `SN#10005 "Ungültige KundenID"`. `ShipmentRow::from()` still accepts stored rows with the `OrgUnitGUID` key; if both keys are present, `OrgUnitGuid` wins.
 - Add a scoped `PostPlcShippingAdapter` implementing the shared `Carrier` and `CreatesShipments` capabilities, discoverable through `shipping.adapters` without global interface bindings.
 - Keep product and printer configuration native to PLC, validate before import, normalize tracking and PDF/ZPL results, and cover adapter failures, profiles and scope isolation with regression tests.

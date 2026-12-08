@@ -31,7 +31,7 @@ beforeEach(function (): void {
     );
     $this->transport = FakePlcTransport::responding([
         'ImportShipmentResult' => ['ColloRow' => [
-            'ColloCodeList' => ['ColloCode' => ['Code' => '00123', 'NumberTypeID' => 1]],
+            'ColloCodeList' => ['ColloCodeRow' => ['Code' => '00123', 'NumberTypeID' => 1]],
         ]],
     ]);
     app()->instance(PlcTransport::class, $this->transport);
@@ -55,7 +55,7 @@ it('translates a neutral shipment into PLC DTOs and normalizes tracking and PDF 
                 'Length' => 30,
                 'Width' => 20,
                 'Height' => 10,
-                'ColloCodeList' => ['ColloCode' => ['Code' => '003400000000001', 'NumberTypeID' => 1]],
+                'ColloCodeList' => ['ColloCodeRow' => ['Code' => '003400000000001', 'NumberTypeID' => 1]],
             ],
         ],
         'pdfData' => base64_encode('%PDF-test'),
@@ -194,7 +194,7 @@ it('rejects image printers which require the native image operation', function (
 it('normalizes combined PDF and ZPL documents without linking a batch to one parcel', function (): void {
     $transport = FakePlcTransport::responding([
         'ImportShipmentResult' => ['ColloRow' => [
-            ['ColloCodeList' => ['ColloCode' => [
+            ['ColloCodeList' => ['ColloCodeRow' => [
                 ['Code' => ' ', 'NumberTypeID' => 1],
                 ['Code' => '00123', 'NumberTypeID' => 1],
                 ['Code' => 'ALIAS', 'NumberTypeID' => 2],
@@ -221,15 +221,34 @@ it('normalizes combined PDF and ZPL documents without linking a batch to one par
 it('returns the first usable tracking code per parcel in response order', function (): void {
     $transport = FakePlcTransport::responding([
         'ImportShipmentResult' => ['ColloRow' => [
-            ['ColloCodeList' => ['ColloCode' => ['Code' => '0001', 'NumberTypeID' => 1]]],
+            ['ColloCodeList' => ['ColloCodeRow' => ['Code' => '0001', 'NumberTypeID' => 1]]],
             ['ColloCodeList' => []],
-            ['ColloCodeList' => ['ColloCode' => ['Code' => '0002', 'NumberTypeID' => 1]]],
+            ['ColloCodeList' => ['ColloCodeRow' => ['Code' => '0002', 'NumberTypeID' => 1]]],
         ]],
     ]);
     $result = (new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10'))->createShipment($this->shipment);
 
     expect(array_map(strval(...), $result->trackingNumbers))->toBe(['0001', '0002'])
         ->and($result->labels)->toBeEmpty();
+});
+
+it('returns one tracking number per parcel from a Post-shaped ColloCodeRow response', function (): void {
+    $code = static fn (string $value, string $type): object => (object) [
+        'Code' => $value, 'NumberTypeID' => $type, 'OUCarrierThirdPartyID' => 'OEPAG',
+    ];
+    $transport = FakePlcTransport::responding([
+        'ImportShipmentResult' => (object) ['ColloRow' => [
+            (object) ['ColloCodeList' => (object) ['ColloCodeRow' => [$code('PARCEL-1', '1'), $code('PARCEL-1-ALIAS', '2')]]],
+            (object) ['ColloCodeList' => (object) ['ColloCodeRow' => [$code('PARCEL-2', '1'), $code('PARCEL-2-ALIAS', '2')]]],
+        ]],
+        'pdfData' => base64_encode('%PDF-placeholder'),
+        'zplLabelData' => null,
+    ]);
+    $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10');
+
+    $result = $adapter->createShipment(new Shipment($this->shipment->sender, $this->shipment->recipient, [new Parcel(1000), new Parcel(2000)]));
+
+    expect(array_map(strval(...), $result->trackingNumbers))->toBe(['PARCEL-1', 'PARCEL-2']);
 });
 
 it('allows a printer configuration without labels', function (): void {

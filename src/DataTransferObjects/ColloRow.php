@@ -17,7 +17,7 @@ class ColloRow extends Data
         public readonly ?int $Length,
         public readonly ?int $Width,
         public readonly ?int $Height,
-        #[WithCast(SoapCollectionCast::class, 'ColloCode')]
+        #[WithCast(SoapCollectionCast::class, 'ColloCodeRow')]
         #[DataCollectionOf(ColloCode::class)]
         public readonly ?DataCollection $ColloCodeList,
         #[WithCast(SoapCollectionCast::class, 'ColloArticleRow')]

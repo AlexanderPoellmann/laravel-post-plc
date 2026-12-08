@@ -10,7 +10,7 @@ use AlexanderPoellmann\LaravelPostPlc\Tests\Support\FakePlcTransport;
 it('hydrates wrapped SOAP parcels and tracking codes', function (string $method, bool $multiple): void {
     $parcel = (object) [
         'Weight' => 1.5,
-        'ColloCodeList' => (object) ['ColloCode' => (object) ['Code' => 'TRACK-1', 'NumberTypeID' => 1]],
+        'ColloCodeList' => (object) ['ColloCodeRow' => (object) ['Code' => 'TRACK-1', 'NumberTypeID' => 1]],
     ];
     $client = new LaravelPostPlc(transport: FakePlcTransport::responding([
         $method.'Result' => (object) ['ColloRow' => $multiple ? [$parcel, $parcel] : $parcel],
@@ -57,7 +57,7 @@ it('preserves null, empty and already flat SOAP collections', function (mixed $p
 it('hydrates the single groupage result with nested tracking codes', function (): void {
     $client = new LaravelPostPlc(transport: FakePlcTransport::responding([
         'CompleteGroupageShipmentResult' => (object) [
-            'ColloCodeList' => (object) ['ColloCode' => (object) ['Code' => 'PALLET-1', 'NumberTypeID' => 1]],
+            'ColloCodeList' => (object) ['ColloCodeRow' => (object) ['Code' => 'PALLET-1', 'NumberTypeID' => 1]],
         ],
         'labelData' => 'base64-label',
     ]));
@@ -65,3 +65,52 @@ it('hydrates the single groupage result with nested tracking codes', function ()
 
     expect($client->toObject()->CompleteGroupageShipmentResult->ColloCodeList[0]->Code)->toBe('PALLET-1');
 });
+
+it('hydrates tracking codes from the ColloCodeRow items of a Post-shaped response', function (array $parcels): void {
+    // PHP's SoapClient returns a single item as an object and several items as a list.
+    $unwrap = static fn (array $items): object|array => count($items) === 1 ? $items[0] : $items;
+    $colloRows = array_map(static fn (array $codes): object => (object) [
+        'ColloCodeList' => (object) ['ColloCodeRow' => $unwrap(array_map(
+            static fn (array $code): object => (object) [
+                'Code' => $code[0],
+                'NumberTypeID' => $code[1],
+                'OUCarrierThirdPartyID' => $code[2],
+            ],
+            $codes,
+        ))],
+    ], $parcels);
+
+    $client = new LaravelPostPlc(transport: FakePlcTransport::responding([
+        'ImportShipmentResult' => (object) ['ColloRow' => $unwrap($colloRows)],
+        'pdfData' => 'pdf-placeholder',
+        'zplLabelData' => 'zpl-placeholder',
+    ]));
+    $client->request(ServiceMethods::ImportShipment, []);
+
+    $result = $client->toObject()->ImportShipmentResult;
+
+    expect($result)->toHaveCount(count($parcels));
+
+    foreach ($parcels as $parcelIndex => $codes) {
+        expect($result[$parcelIndex]->ColloCodeList)->toHaveCount(count($codes));
+
+        foreach ($codes as $codeIndex => [$code, $numberType, $carrier]) {
+            $hydrated = $result[$parcelIndex]->ColloCodeList[$codeIndex];
+
+            expect($hydrated->Code)->toBe($code)
+                ->and($hydrated->NumberTypeID)->toBe($numberType)
+                ->and($hydrated->OUCarrierThirdPartyID)->toBe($carrier);
+        }
+    }
+})->with([
+    '1 parcel with 1 code' => [[
+        [['CODE-1A', '1', 'OEPAG']],
+    ]],
+    '1 parcel with 2 codes' => [[
+        [['CODE-1A', '1', 'OEPAG'], ['CODE-1B', '2', 'OEPAG']],
+    ]],
+    '2 parcels with 2 codes each' => [[
+        [['CODE-1A', '1', 'OEPAG'], ['CODE-1B', '2', 'OEPAG']],
+        [['CODE-2A', '1', 'OEPAG'], ['CODE-2B', '2', 'OEPAG']],
+    ]],
+]);
