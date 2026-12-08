@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:tns="http://Core.Model" xmlns:ser="http://schemas.microsoft.com/2003/10/Serialization/" elementFormDefault="qualified" targetNamespace="http://Core.Model">
+  <xs:import schemaLocation="ShippingService.xsd1.xsd" namespace="http://schemas.microsoft.com/2003/10/Serialization/"/>
+  <xs:complexType name="ArrayOfShipmentDocumentEntry">
+    <xs:sequence>
+      <xs:element minOccurs="0" maxOccurs="unbounded" name="ShipmentDocumentEntry" nillable="true" type="tns:ShipmentDocumentEntry"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element name="ArrayOfShipmentDocumentEntry" nillable="true" type="tns:ArrayOfShipmentDocumentEntry"/>
+  <xs:complexType name="ShipmentDocumentEntry">
+    <xs:complexContent mixed="false">
+      <xs:extension base="tns:EntityBase">
+        <xs:sequence>
+          <xs:element minOccurs="0" name="DocumentID" type="xs:int"/>
+          <xs:element minOccurs="0" name="ID" type="xs:int"/>
+          <xs:element minOccurs="0" name="Number" nillable="true" type="xs:string"/>
+          <xs:element minOccurs="0" name="Quantity" type="xs:int"/>
+          <xs:element minOccurs="0" name="ShipmentID" type="xs:int"/>
+          <xs:element minOccurs="0" name="DocumentDate" nillable="true" type="xs:dateTime"/>
+          <xs:element minOccurs="0" name="Comment" nillable="true" type="xs:string"/>
+          <xs:element minOccurs="0" name="HasDocumentChanged" type="xs:boolean"/>
+          <xs:element minOccurs="0" name="MultimediaContent" nillable="true" type="xs:string"/>
+          <xs:element minOccurs="0" name="MultimediaFileName" nillable="true" type="xs:string"/>
+          <xs:element minOccurs="0" name="Reference1" nillable="true" type="xs:string"/>
+          <xs:element minOccurs="0" name="Reference2" nillable="true" type="xs:string"/>
+          <xs:element minOccurs="0" name="Reference3" nillable="true" type="xs:string"/>
+          <xs:element minOccurs="0" name="ThirdPartyType" nillable="true" type="xs:string"/>
+          <xs:element minOccurs="0" name="Operation" nillable="true" type="xs:string"/>
+        </xs:sequence>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+  <xs:element name="ShipmentDocumentEntry" nillable="true" type="tns:ShipmentDocumentEntry"/>
+  <xs:complexType name="EntityBase">
+    <xs:sequence/>
+    <xs:attribute ref="ser:Id"/>
+    <xs:attribute ref="ser:Ref"/>
+  </xs:complexType>
+  <xs:element name="EntityBase" nillable="true" type="tns:EntityBase"/>
+</xs:schema>

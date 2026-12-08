@@ -1,0 +1,45 @@
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+   <s:Body>
+      <GetAllowedServicesForCountryResponse xmlns="http://post.ondot.at">
+         <GetAllowedServicesForCountryResult xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+            <CarrierServiceRow>
+               <Contract>false</Contract>
+               <FeatureList>
+                  <AdditionalInformationResult>
+                     <Name>Nachnahme international</Name>
+                     <ThirdPartyID>022</ThirdPartyID>
+                  </AdditionalInformationResult>
+                  <AdditionalInformationResult>
+                     <Name>Zusatzversicherung</Name>
+                     <ThirdPartyID>063</ThirdPartyID>
+                  </AdditionalInformationResult>
+               </FeatureList>
+               <Name>Premium International</Name>
+               <OrderID>2</OrderID>
+               <ThirdPartyID>45</ThirdPartyID>
+            </CarrierServiceRow>
+            <CarrierServiceRow>
+               <Contract>true</Contract>
+               <FeatureList>
+                  <AdditionalInformationResult>
+                     <Name>Zerbrechlich</Name>
+                     <ThirdPartyID>004</ThirdPartyID>
+                  </AdditionalInformationResult>
+               </FeatureList>
+               <Name>Paket Plus International</Name>
+               <OrderID>1</OrderID>
+               <ThirdPartyID>70</ThirdPartyID>
+            </CarrierServiceRow>
+            <CarrierServiceRow>
+               <Contract>false</Contract>
+               <FeatureList i:nil="true"/>
+               <Name>Combi-freight International</Name>
+               <OrderID>3</OrderID>
+               <ThirdPartyID>49</ThirdPartyID>
+            </CarrierServiceRow>
+         </GetAllowedServicesForCountryResult>
+         <errorCode i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>
+         <errorMessage i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>
+      </GetAllowedServicesForCountryResponse>
+   </s:Body>
+</s:Envelope>

@@ -1,0 +1,565 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:ser="http://schemas.microsoft.com/2003/10/Serialization/" elementFormDefault="qualified" targetNamespace="http://post.ondot.at">
+  <xs:import schemaLocation="ShippingService.xsd2.xsd" namespace="http://schemas.microsoft.com/2003/10/Serialization/Arrays"/>
+  <xs:import schemaLocation="ShippingService.xsd1.xsd" namespace="http://schemas.microsoft.com/2003/10/Serialization/"/>
+  <xs:import schemaLocation="ShippingService.xsd3.xsd" namespace="http://Core.Model"/>
+  <xs:import schemaLocation="ShippingService.xsd4.xsd" namespace="http://schemas.datacontract.org/2004/07/Post.Webservice"/>
+  <xs:element name="ImportShipment">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element xmlns:q1="http://post.ondot.at" minOccurs="0" name="row" nillable="true" type="q1:ShipmentRow"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:complexType name="ShipmentRow">
+    <xs:sequence>
+      <xs:element xmlns:q2="http://post.ondot.at" minOccurs="0" name="AlternativeReturnOrgUnitAddress" nillable="true" type="q2:AddressRow"/>
+      <xs:element xmlns:q3="http://schemas.microsoft.com/2003/10/Serialization/Arrays" minOccurs="0" name="BusinessDocumentEntryList" nillable="true" type="q3:ArrayOfstring"/>
+      <xs:element minOccurs="0" name="ClientID" type="xs:int"/>
+      <xs:element xmlns:q4="http://post.ondot.at" minOccurs="0" name="ColloList" nillable="true" type="q4:ArrayOfColloRow"/>
+      <xs:element minOccurs="0" name="CostCenterThirdPartyID" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="CustomDataBit1" type="xs:boolean"/>
+      <xs:element minOccurs="0" name="CustomDataBit2" type="xs:boolean"/>
+      <xs:element minOccurs="0" name="CustomerProduct" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="CustomsDescription" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="DeliveryInstruction" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="DeliveryServiceThirdPartyID" nillable="true" type="xs:string"/>
+      <xs:element xmlns:q5="http://post.ondot.at" minOccurs="0" name="FeatureList" nillable="true" type="q5:ArrayOfAdditionalInformationRow"/>
+      <xs:element minOccurs="0" name="MovementReferenceNumber" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Number" nillable="true" type="xs:string"/>
+      <xs:element xmlns:q6="http://post.ondot.at" minOccurs="0" name="OUImporterAddress" nillable="true" type="q6:AddressRow"/>
+      <xs:element xmlns:q7="http://post.ondot.at" minOccurs="0" name="OURecipientAddress" nillable="true" type="q7:AddressRow"/>
+      <xs:element xmlns:q8="http://post.ondot.at" minOccurs="0" name="OUShipperAddress" nillable="true" type="q8:AddressRow"/>
+      <xs:element minOccurs="0" name="OUShipperReference1" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="OUShipperReference2" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="OrgUnitGuid" type="ser:guid"/>
+      <xs:element minOccurs="0" name="OrgUnitID" type="xs:int"/>
+      <xs:element xmlns:q9="http://post.ondot.at" minOccurs="0" name="PrinterObject" nillable="true" type="q9:PrinterRow"/>
+      <xs:element minOccurs="0" name="RefBarcodeType" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="ReturnDays" nillable="true" type="xs:int"/>
+      <xs:element minOccurs="0" name="ReturnModeID" nillable="true" type="xs:int"/>
+      <xs:element minOccurs="0" name="ReturnOptionID" nillable="true" type="xs:int"/>
+      <xs:element xmlns:q10="http://Core.Model" minOccurs="0" name="ShipmentDocumentEntryList" nillable="true" type="q10:ArrayOfShipmentDocumentEntry"/>
+      <xs:element minOccurs="0" name="ShippingDateTimeFrom" nillable="true" type="xs:dateTime"/>
+      <xs:element minOccurs="0" name="ShippingDateTimeTo" nillable="true" type="xs:dateTime"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q11="http://post.ondot.at" name="ShipmentRow" nillable="true" type="q11:ShipmentRow"/>
+  <xs:complexType name="AddressRow">
+    <xs:sequence>
+      <xs:element minOccurs="0" name="AddressLine1" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="AddressLine2" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="AuthorizedExporterIdentificationNumber" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="City" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="CountryID" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="CustomsDutyAccountNumber" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="CustomsTaxAccountNumber" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="EORINumber" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Email" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Fax" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Homepage" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="HouseNumber" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Name1" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Name2" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Name3" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Name4" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="PersonalTaxNumber" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="PostalCode" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="ProvinceCode" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Tel1" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Tel2" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="ThirdPartyID" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="VATID" nillable="true" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q12="http://post.ondot.at" name="AddressRow" nillable="true" type="q12:AddressRow"/>
+  <xs:complexType name="ArrayOfColloRow">
+    <xs:sequence>
+      <xs:element xmlns:q13="http://post.ondot.at" minOccurs="0" maxOccurs="unbounded" name="ColloRow" nillable="true" type="q13:ColloRow"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q14="http://post.ondot.at" name="ArrayOfColloRow" nillable="true" type="q14:ArrayOfColloRow"/>
+  <xs:complexType name="ColloRow">
+    <xs:sequence>
+      <xs:element xmlns:q15="http://post.ondot.at" minOccurs="0" name="ColloArticleList" nillable="true" type="q15:ArrayOfColloArticleRow"/>
+      <xs:element xmlns:q16="http://post.ondot.at" minOccurs="0" name="ColloCodeList" nillable="true" type="q16:ArrayOfColloCodeRow"/>
+      <xs:element minOccurs="0" name="Height" nillable="true" type="xs:int"/>
+      <xs:element minOccurs="0" name="Length" nillable="true" type="xs:int"/>
+      <xs:element minOccurs="0" name="Weight" nillable="true" type="xs:decimal"/>
+      <xs:element minOccurs="0" name="Width" nillable="true" type="xs:int"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q17="http://post.ondot.at" name="ColloRow" nillable="true" type="q17:ColloRow"/>
+  <xs:complexType name="ArrayOfColloArticleRow">
+    <xs:sequence>
+      <xs:element xmlns:q18="http://post.ondot.at" minOccurs="0" maxOccurs="unbounded" name="ColloArticleRow" nillable="true" type="q18:ColloArticleRow"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q19="http://post.ondot.at" name="ArrayOfColloArticleRow" nillable="true" type="q19:ArrayOfColloArticleRow"/>
+  <xs:complexType name="ColloArticleRow">
+    <xs:sequence>
+      <xs:element minOccurs="0" name="ArticleName" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="ArticleNumber" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="ColloNumberOriginExport" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="ConsumerUnitNetWeight" nillable="true" type="xs:decimal"/>
+      <xs:element minOccurs="0" name="CountryOfOriginID" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="CurrencyID" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="CustomsOptionID" nillable="true" type="xs:int"/>
+      <xs:element minOccurs="0" name="DeclarationOfOrigin" type="xs:boolean"/>
+      <xs:element minOccurs="0" name="HSTariffNumber" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Quantity" nillable="true" type="xs:decimal"/>
+      <xs:element minOccurs="0" name="UnitID" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="ValueOfGoodsPerUnit" nillable="true" type="xs:decimal"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q20="http://post.ondot.at" name="ColloArticleRow" nillable="true" type="q20:ColloArticleRow"/>
+  <xs:complexType name="ArrayOfColloCodeRow">
+    <xs:sequence>
+      <xs:element xmlns:q21="http://post.ondot.at" minOccurs="0" maxOccurs="unbounded" name="ColloCodeRow" nillable="true" type="q21:ColloCodeRow"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q22="http://post.ondot.at" name="ArrayOfColloCodeRow" nillable="true" type="q22:ArrayOfColloCodeRow"/>
+  <xs:complexType name="ColloCodeRow">
+    <xs:sequence>
+      <xs:element minOccurs="0" name="Code" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="NumberTypeID" type="xs:int"/>
+      <xs:element minOccurs="0" name="OUCarrierThirdPartyID" nillable="true" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q23="http://post.ondot.at" name="ColloCodeRow" nillable="true" type="q23:ColloCodeRow"/>
+  <xs:complexType name="ArrayOfAdditionalInformationRow">
+    <xs:sequence>
+      <xs:element xmlns:q24="http://post.ondot.at" minOccurs="0" maxOccurs="unbounded" name="AdditionalInformationRow" nillable="true" type="q24:AdditionalInformationRow"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q25="http://post.ondot.at" name="ArrayOfAdditionalInformationRow" nillable="true" type="q25:ArrayOfAdditionalInformationRow"/>
+  <xs:complexType name="AdditionalInformationRow">
+    <xs:sequence>
+      <xs:element minOccurs="0" name="Name" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="ThirdPartyID" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Value1" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Value2" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Value3" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Value4" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Value5" nillable="true" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q26="http://post.ondot.at" name="AdditionalInformationRow" nillable="true" type="q26:AdditionalInformationRow"/>
+  <xs:complexType name="PrinterRow">
+    <xs:sequence>
+      <xs:element minOccurs="0" name="Encoding" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="LabelFormatID" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="LanguageID" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="PaperLayoutID" nillable="true" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q27="http://post.ondot.at" name="PrinterRow" nillable="true" type="q27:PrinterRow"/>
+  <xs:element name="ImportShipmentResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element xmlns:q28="http://post.ondot.at" minOccurs="0" name="ImportShipmentResult" nillable="true" type="q28:ArrayOfColloRow"/>
+        <xs:element minOccurs="0" name="zplLabelData" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="pdfData" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="shipmentDocuments" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorCode" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorMessage" nillable="true" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="ImportShipmentAndGenerateBarcode">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element xmlns:q29="http://post.ondot.at" minOccurs="0" name="row" nillable="true" type="q29:ShipmentRow"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="ImportShipmentAndGenerateBarcodeResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element xmlns:q30="http://post.ondot.at" minOccurs="0" name="ImportShipmentAndGenerateBarcodeResult" nillable="true" type="q30:ArrayOfColloRow"/>
+        <xs:element minOccurs="0" name="zplLabelData" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="pdfData" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="shipmentDocuments" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="qrCode" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="code128" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorCode" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorMessage" nillable="true" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="ImportShipmentReturnImage">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element xmlns:q31="http://post.ondot.at" minOccurs="0" name="row" nillable="true" type="q31:ShipmentRow"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="ImportShipmentReturnImageResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element xmlns:q32="http://post.ondot.at" minOccurs="0" name="ImportShipmentReturnImageResult" nillable="true" type="q32:ArrayOfColloRow"/>
+        <xs:element xmlns:q33="http://schemas.microsoft.com/2003/10/Serialization/Arrays" minOccurs="0" name="imageData" nillable="true" type="q33:ArrayOfstring"/>
+        <xs:element minOccurs="0" name="shipmentDocuments" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorCode" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorMessage" nillable="true" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="ImportShipmentForce">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element xmlns:q34="http://post.ondot.at" minOccurs="0" name="row" nillable="true" type="q34:ShipmentRow"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="ImportShipmentForceResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element xmlns:q35="http://post.ondot.at" minOccurs="0" name="ImportShipmentForceResult" nillable="true" type="q35:ArrayOfColloRow"/>
+        <xs:element minOccurs="0" name="zplLabelData" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="pdfData" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="shipmentDocuments" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorCode" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorMessage" nillable="true" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="ImportAddress">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element minOccurs="0" name="clientID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitGuid" type="ser:guid"/>
+        <xs:element xmlns:q36="http://post.ondot.at" minOccurs="0" name="addresses" nillable="true" type="q36:ArrayOfAddressRow"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:complexType name="ArrayOfAddressRow">
+    <xs:sequence>
+      <xs:element xmlns:q37="http://post.ondot.at" minOccurs="0" maxOccurs="unbounded" name="AddressRow" nillable="true" type="q37:AddressRow"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q38="http://post.ondot.at" name="ArrayOfAddressRow" nillable="true" type="q38:ArrayOfAddressRow"/>
+  <xs:element name="ImportAddressResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element minOccurs="0" name="errorCode" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorMessage" nillable="true" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="PerformEndOfDay">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element minOccurs="0" name="clientID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitGuid" type="ser:guid"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="PerformEndOfDayResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element minOccurs="0" name="PerformEndOfDayResult" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorCode" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorMessage" nillable="true" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="PerformEndOfDaySelect">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element minOccurs="0" name="clientID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitGuid" type="ser:guid"/>
+        <xs:element xmlns:q39="http://schemas.microsoft.com/2003/10/Serialization/Arrays" minOccurs="0" name="colloCodeList" nillable="true" type="q39:ArrayOfstring"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="PerformEndOfDaySelectResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element minOccurs="0" name="PerformEndOfDaySelectResult" nillable="true" type="xs:string"/>
+        <xs:element xmlns:q40="http://post.ondot.at" minOccurs="0" name="errorList" nillable="true" type="q40:ArrayOfErrorRow"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:complexType name="ArrayOfErrorRow">
+    <xs:sequence>
+      <xs:element xmlns:q41="http://post.ondot.at" minOccurs="0" maxOccurs="unbounded" name="ErrorRow" nillable="true" type="q41:ErrorRow"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q42="http://post.ondot.at" name="ArrayOfErrorRow" nillable="true" type="q42:ArrayOfErrorRow"/>
+  <xs:complexType name="ErrorRow">
+    <xs:sequence>
+      <xs:element minOccurs="0" name="Code" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Message" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Reference" nillable="true" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q43="http://post.ondot.at" name="ErrorRow" nillable="true" type="q43:ErrorRow"/>
+  <xs:element name="GetAllowedServicesForCountry">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element minOccurs="0" name="clientID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitGuid" type="ser:guid"/>
+        <xs:element xmlns:q44="http://schemas.microsoft.com/2003/10/Serialization/Arrays" minOccurs="0" name="countryList" nillable="true" type="q44:ArrayOfstring"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="GetAllowedServicesForCountryResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element xmlns:q45="http://post.ondot.at" minOccurs="0" name="GetAllowedServicesForCountryResult" nillable="true" type="q45:ArrayOfCarrierServiceRow"/>
+        <xs:element minOccurs="0" name="errorCode" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorMessage" nillable="true" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:complexType name="ArrayOfCarrierServiceRow">
+    <xs:sequence>
+      <xs:element xmlns:q46="http://post.ondot.at" minOccurs="0" maxOccurs="unbounded" name="CarrierServiceRow" nillable="true" type="q46:CarrierServiceRow"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q47="http://post.ondot.at" name="ArrayOfCarrierServiceRow" nillable="true" type="q47:ArrayOfCarrierServiceRow"/>
+  <xs:complexType name="CarrierServiceRow">
+    <xs:sequence>
+      <xs:element minOccurs="0" name="Contract" type="xs:boolean"/>
+      <xs:element xmlns:q48="http://post.ondot.at" minOccurs="0" name="FeatureList" nillable="true" type="q48:ArrayOfAdditionalInformationResult"/>
+      <xs:element minOccurs="0" name="Name" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="OrderID" nillable="true" type="xs:int"/>
+      <xs:element minOccurs="0" name="ThirdPartyID" nillable="true" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q49="http://post.ondot.at" name="CarrierServiceRow" nillable="true" type="q49:CarrierServiceRow"/>
+  <xs:complexType name="ArrayOfAdditionalInformationResult">
+    <xs:sequence>
+      <xs:element xmlns:q50="http://post.ondot.at" minOccurs="0" maxOccurs="unbounded" name="AdditionalInformationResult" nillable="true" type="q50:AdditionalInformationResult"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q51="http://post.ondot.at" name="ArrayOfAdditionalInformationResult" nillable="true" type="q51:ArrayOfAdditionalInformationResult"/>
+  <xs:complexType name="AdditionalInformationResult">
+    <xs:sequence>
+      <xs:element minOccurs="0" name="Name" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="ThirdPartyID" nillable="true" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q52="http://post.ondot.at" name="AdditionalInformationResult" nillable="true" type="q52:AdditionalInformationResult"/>
+  <xs:element name="CancelShipments">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element xmlns:q53="http://post.ondot.at" minOccurs="0" name="shipments" nillable="true" type="q53:ArrayOfCancelShipmentRow"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:complexType name="ArrayOfCancelShipmentRow">
+    <xs:sequence>
+      <xs:element xmlns:q54="http://post.ondot.at" minOccurs="0" maxOccurs="unbounded" name="CancelShipmentRow" nillable="true" type="q54:CancelShipmentRow"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q55="http://post.ondot.at" name="ArrayOfCancelShipmentRow" nillable="true" type="q55:ArrayOfCancelShipmentRow"/>
+  <xs:complexType name="CancelShipmentRow">
+    <xs:sequence>
+      <xs:element minOccurs="0" name="ClientID" type="xs:int"/>
+      <xs:element xmlns:q56="http://schemas.microsoft.com/2003/10/Serialization/Arrays" minOccurs="0" name="ColloCodeList" nillable="true" type="q56:ArrayOfstring"/>
+      <xs:element minOccurs="0" name="Number" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="OrgUnitGuid" type="ser:guid"/>
+      <xs:element minOccurs="0" name="OrgUnitID" type="xs:int"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q57="http://post.ondot.at" name="CancelShipmentRow" nillable="true" type="q57:CancelShipmentRow"/>
+  <xs:element name="CancelShipmentsResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element xmlns:q58="http://post.ondot.at" minOccurs="0" name="CancelShipmentsResult" nillable="true" type="q58:ArrayOfCancelShipmentResult"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:complexType name="ArrayOfCancelShipmentResult">
+    <xs:sequence>
+      <xs:element xmlns:q59="http://post.ondot.at" minOccurs="0" maxOccurs="unbounded" name="CancelShipmentResult" nillable="true" type="q59:CancelShipmentResult"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q60="http://post.ondot.at" name="ArrayOfCancelShipmentResult" nillable="true" type="q60:ArrayOfCancelShipmentResult"/>
+  <xs:complexType name="CancelShipmentResult">
+    <xs:sequence>
+      <xs:element minOccurs="0" name="CancelSuccessful" type="xs:boolean"/>
+      <xs:element minOccurs="0" name="ErrorCode" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="ErrorMessage" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Number" nillable="true" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q61="http://post.ondot.at" name="CancelShipmentResult" nillable="true" type="q61:CancelShipmentResult"/>
+  <xs:element name="GetAvailableTimeWindowsForPickupOrder">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element minOccurs="0" name="clientID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitGuid" type="ser:guid"/>
+        <xs:element xmlns:q62="http://post.ondot.at" minOccurs="0" name="pickupAddressRow" nillable="true" type="q62:AddressRow"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="GetAvailableTimeWindowsForPickupOrderResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element xmlns:q63="http://post.ondot.at" minOccurs="0" name="GetAvailableTimeWindowsForPickupOrderResult" nillable="true" type="q63:ArrayOfPickupDateTimeWindowRow"/>
+        <xs:element minOccurs="0" name="errorCode" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorMessage" nillable="true" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:complexType name="ArrayOfPickupDateTimeWindowRow">
+    <xs:sequence>
+      <xs:element xmlns:q64="http://post.ondot.at" minOccurs="0" maxOccurs="unbounded" name="PickupDateTimeWindowRow" nillable="true" type="q64:PickupDateTimeWindowRow"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q65="http://post.ondot.at" name="ArrayOfPickupDateTimeWindowRow" nillable="true" type="q65:ArrayOfPickupDateTimeWindowRow"/>
+  <xs:complexType name="PickupDateTimeWindowRow">
+    <xs:sequence>
+      <xs:element minOccurs="0" name="Date" type="xs:dateTime"/>
+      <xs:element minOccurs="0" name="TimeFrom" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="TimeTo" nillable="true" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q66="http://post.ondot.at" name="PickupDateTimeWindowRow" nillable="true" type="q66:PickupDateTimeWindowRow"/>
+  <xs:element name="ImportPickupOrderBusiness">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element minOccurs="0" name="clientID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitGuid" type="ser:guid"/>
+        <xs:element xmlns:q67="http://post.ondot.at" minOccurs="0" name="row" nillable="true" type="q67:PickupOrderRow"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:complexType name="PickupOrderRow">
+    <xs:sequence>
+      <xs:element minOccurs="0" name="AcceptTermsAndConditions" type="xs:boolean"/>
+      <xs:element minOccurs="0" name="ContactPersonEmail" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="ContactPersonName" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="ContactPersonTel" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="NumberOfPackages" nillable="true" type="xs:int"/>
+      <xs:element minOccurs="0" name="OtherSecurePickupLocation" nillable="true" type="xs:string"/>
+      <xs:element xmlns:q68="http://post.ondot.at" minOccurs="0" name="PickupAddress" nillable="true" type="q68:AddressRow"/>
+      <xs:element xmlns:q69="http://post.ondot.at" minOccurs="0" name="PickupDateTimeWindow" nillable="true" type="q69:PickupDateTimeWindowRow"/>
+      <xs:element minOccurs="0" name="PickupLocationType" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Reference1" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="Reference2" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="SecurePickupLocationTypeID" nillable="true" type="xs:int"/>
+      <xs:element xmlns:q70="http://schemas.microsoft.com/2003/10/Serialization/Arrays" minOccurs="0" name="ShipmentNumberList" nillable="true" type="q70:ArrayOfstring"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q71="http://post.ondot.at" name="PickupOrderRow" nillable="true" type="q71:PickupOrderRow"/>
+  <xs:element name="ImportPickupOrderBusinessResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element minOccurs="0" name="ImportPickupOrderBusinessResult" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorCode" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorMessage" nillable="true" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="CancelPickupOrder">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element minOccurs="0" name="clientID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitGuid" type="ser:guid"/>
+        <xs:element minOccurs="0" name="pickupOrderNumber" nillable="true" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="CancelPickupOrderResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element minOccurs="0" name="errorCode" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorMessage" nillable="true" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="BuildGroupageShipment">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element minOccurs="0" name="clientID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitGuid" type="ser:guid"/>
+        <xs:element xmlns:q72="http://post.ondot.at" minOccurs="0" name="row" nillable="true" type="q72:ShipmentGroupageBuildingRow"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:complexType name="ShipmentGroupageBuildingRow">
+    <xs:sequence>
+      <xs:element xmlns:q73="http://schemas.microsoft.com/2003/10/Serialization/Arrays" minOccurs="0" name="ColloIdentCodeList" nillable="true" type="q73:ArrayOfstring"/>
+      <xs:element minOccurs="0" name="DeliveryServiceThirdPartyID" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="DestinationCountryID" nillable="true" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q74="http://post.ondot.at" name="ShipmentGroupageBuildingRow" nillable="true" type="q74:ShipmentGroupageBuildingRow"/>
+  <xs:element name="BuildGroupageShipmentResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element minOccurs="0" name="errorCode" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorMessage" nillable="true" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="CompleteGroupageShipment">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element minOccurs="0" name="clientID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitGuid" type="ser:guid"/>
+        <xs:element xmlns:q75="http://post.ondot.at" minOccurs="0" name="row" nillable="true" type="q75:ShipmentGroupageCompletionRow"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:complexType name="ShipmentGroupageCompletionRow">
+    <xs:sequence>
+      <xs:element minOccurs="0" name="DeliveryServiceThirdPartyID" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="DestinationCountryID" nillable="true" type="xs:string"/>
+      <xs:element xmlns:q76="http://post.ondot.at" minOccurs="0" name="PrinterObject" nillable="true" type="q76:PrinterRow"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q77="http://post.ondot.at" name="ShipmentGroupageCompletionRow" nillable="true" type="q77:ShipmentGroupageCompletionRow"/>
+  <xs:element name="CompleteGroupageShipmentResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element xmlns:q78="http://post.ondot.at" minOccurs="0" name="CompleteGroupageShipmentResult" nillable="true" type="q78:ColloRow"/>
+        <xs:element minOccurs="0" name="labelData" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorCode" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorMessage" nillable="true" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="ImportBusinessMailPosting">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element minOccurs="0" name="clientID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitID" type="xs:int"/>
+        <xs:element minOccurs="0" name="orgUnitGuid" type="ser:guid"/>
+        <xs:element xmlns:q79="http://post.ondot.at" minOccurs="0" name="row" nillable="true" type="q79:BusinessMailPostingRow"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:complexType name="BusinessMailPostingRow">
+    <xs:sequence>
+      <xs:element minOccurs="0" name="DateFrom" type="xs:dateTime"/>
+      <xs:element minOccurs="0" name="DateTo" nillable="true" type="xs:dateTime"/>
+      <xs:element minOccurs="0" name="DispatchDate" type="xs:dateTime"/>
+      <xs:element minOccurs="0" name="DistributionLocation" nillable="true" type="xs:string"/>
+      <xs:element minOccurs="0" name="PostingType" nillable="true" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element xmlns:q80="http://post.ondot.at" name="BusinessMailPostingRow" nillable="true" type="q80:BusinessMailPostingRow"/>
+  <xs:element name="ImportBusinessMailPostingResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element xmlns:q81="http://schemas.datacontract.org/2004/07/Post.Webservice" minOccurs="0" name="ImportBusinessMailPostingResult" nillable="true" type="q81:BusinessMailPostingResult"/>
+        <xs:element minOccurs="0" name="errorCode" nillable="true" type="xs:string"/>
+        <xs:element minOccurs="0" name="errorMessage" nillable="true" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

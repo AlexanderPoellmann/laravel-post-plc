@@ -1,0 +1,215 @@
+<?php
+
+declare(strict_types=1);
+
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\AddressRow;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CancelShipmentRow;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PickupDateTimeWindowRow;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PickupOrderRow;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PrinterRow;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\BuildGroupageShipmentRequest;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\CancelPickupOrderRequest;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\CancelShipmentsRequest;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\CompleteGroupageShipmentRequest;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\GetAllowedServicesForCountryRequest;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\GetAvailableTimeWindowsForPickupOrderRequest;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\ImportAddressRequest;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\ImportPickupOrderBusinessRequest;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\ImportPickupOrderRequest;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\PerformEndOfDayRequest;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\PerformEndOfDaySelectRequest;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentGroupageBuildingRow;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentGroupageCompletionRow;
+use AlexanderPoellmann\LaravelPostPlc\Enums\LabelSizes;
+use AlexanderPoellmann\LaravelPostPlc\Enums\PaperLayouts;
+use AlexanderPoellmann\LaravelPostPlc\Enums\PickupLocationTypes;
+use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
+use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterEncoding;
+use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterLanguages;
+use AlexanderPoellmann\LaravelPostPlc\Enums\SecurePickupLocationTypes;
+use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
+use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
+use AlexanderPoellmann\LaravelPostPlc\Support\PayloadNormalizer;
+use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\CapturingSoapClient;
+use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\ContractData;
+use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\PlcSoapFake;
+use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\WireContract;
+use Spatie\LaravelData\Data;
+use Spatie\LaravelData\DataCollection;
+
+/**
+ * Send a request through the package's real path and return what went over the wire.
+ *
+ * @return array{payload: array<string, mixed>, body: DOMDocument, client: CapturingSoapClient}
+ */
+function sendThroughContractClient(ServiceMethods $method, Data $data, bool $asRow): array
+{
+    $client = PlcSoapFake::install();
+
+    app(LaravelPostPlc::class)->request($method, $data, $asRow);
+
+    $payload = PayloadNormalizer::request($data);
+
+    return [
+        'payload' => $asRow ? ['row' => $payload] : $payload,
+        'body' => $client->lastRequestBody(),
+        'client' => $client,
+    ];
+}
+
+function contractCredentials(): array
+{
+    $configuration = ContractData::configuration();
+
+    return [
+        'clientID' => $configuration->clientId,
+        'orgUnitID' => $configuration->orgUnitId,
+        'orgUnitGuid' => $configuration->orgUnitGuid,
+    ];
+}
+
+dataset('operations', [
+    'ImportShipment (fully populated)' => [ServiceMethods::ImportShipment, fn (): Data => ContractData::fullShipment(), true],
+    'ImportShipmentAndGenerateBarcode' => [ServiceMethods::ImportShipmentAndGenerateBarcode, fn (): Data => ContractData::minimalShipment(), true],
+    'ImportShipmentReturnImage' => [ServiceMethods::ImportShipmentReturnImage, fn (): Data => ContractData::minimalShipment(), true],
+    'ImportShipmentForce' => [ServiceMethods::ImportShipmentForce, fn (): Data => ContractData::minimalShipment(), true],
+    'CancelShipments' => [ServiceMethods::CancelShipments, fn (): Data => new CancelShipmentsRequest(new DataCollection(CancelShipmentRow::class, [
+        new CancelShipmentRow('123456', '654321', '00000000-0000-0000-0000-000000000001', 'SHIPMENT-0001', ['1000000000000000000001', '1000000000000000000002']),
+        new CancelShipmentRow('123456', '654321', '00000000-0000-0000-0000-000000000001', 'SHIPMENT-0002', ['1000000000000000000003']),
+    ])), false],
+    'PerformEndOfDay' => [ServiceMethods::PerformEndOfDay, fn (): Data => new PerformEndOfDayRequest(...contractCredentials()), false],
+    'PerformEndOfDaySelect' => [ServiceMethods::PerformEndOfDaySelect, fn (): Data => new PerformEndOfDaySelectRequest(
+        ...contractCredentials(),
+        colloCodeList: ['1000000000000000000001', '1000000000000000000002'],
+    ), false],
+    'GetAllowedServicesForCountry' => [ServiceMethods::GetAllowedServicesForCountry, fn (): Data => new GetAllowedServicesForCountryRequest(
+        ...contractCredentials(),
+        countryList: ['DE', 'CH'],
+    ), false],
+    'GetAvailableTimeWindowsForPickupOrder' => [ServiceMethods::GetAvailableTimeWindowsForPickupOrder, fn (): Data => new GetAvailableTimeWindowsForPickupOrderRequest(
+        ...contractCredentials(),
+        pickupAddressRow: ContractData::fullAddress('Abholung'),
+    ), false],
+    'ImportPickupOrderBusiness' => [ServiceMethods::ImportPickupOrderBusiness, fn (): Data => new ImportPickupOrderBusinessRequest(
+        ...contractCredentials(),
+        row: new PickupOrderRow(
+            PickupAddress: ContractData::fullAddress('Abholung'),
+            PickupDateTimeWindow: new PickupDateTimeWindowRow('2026-12-09T00:00:00', '08:00', '12:00'),
+            NumberOfPackages: 3,
+            ShipmentNumberList: ['SHIPMENT-0001', 'SHIPMENT-0002'],
+            PickupLocationType: PickupLocationTypes::Secure,
+            SecurePickupLocationType: SecurePickupLocationTypes::Other,
+            OtherSecurePickupLocation: 'Hinter dem Tor',
+            ContactPersonName: 'Max Mustermann',
+            ContactPersonTel: '+43 1 0000000',
+            ContactPersonEmail: 'abholung@example.com',
+            Reference1: 'PICKUP-REF-1',
+            Reference2: 'PICKUP-REF-2',
+            AcceptTermsAndConditions: true,
+        ),
+    ), false],
+    'CancelPickupOrder' => [ServiceMethods::CancelPickupOrder, fn (): Data => new CancelPickupOrderRequest(...contractCredentials(), pickupOrderNumber: 'PICKUP-0001'), false],
+    'BuildGroupageShipment' => [ServiceMethods::BuildGroupageShipment, fn (): Data => new BuildGroupageShipmentRequest(
+        ...contractCredentials(),
+        row: new ShipmentGroupageBuildingRow('DE', PostProductCodes::PaketPremiumInternational, ['1000000000000000000001', '1000000000000000000002']),
+    ), false],
+    'CompleteGroupageShipment' => [ServiceMethods::CompleteGroupageShipment, fn (): Data => new CompleteGroupageShipmentRequest(
+        ...contractCredentials(),
+        row: new ShipmentGroupageCompletionRow('DE', PostProductCodes::PaketPremiumInternational, new PrinterRow(
+            LanguageID: PrinterLanguages::ZPL2,
+            LabelFormatID: LabelSizes::SHORT,
+            PaperLayoutID: PaperLayouts::SHORT,
+            Encoding: PrinterEncoding::WINDOWS,
+        )),
+    ), false],
+    'ImportAddress' => [ServiceMethods::ImportAddress, fn (): Data => new ImportAddressRequest(
+        ...contractCredentials(),
+        addresses: new DataCollection(AddressRow::class, [
+            ContractData::fullAddress('Adresse1'),
+            ContractData::fullAddress('Adresse2', 'DE'),
+        ]),
+    ), false],
+]);
+
+it('sends a schema-valid body', function (ServiceMethods $method, Closure $data, bool $asRow): void {
+    ['body' => $body, 'client' => $client] = sendThroughContractClient($method, $data(), $asRow);
+
+    $errors = WireContract::schemaErrors($body);
+
+    expect($errors)->toBe([], "{$method->value} is not valid against the PLC schema:\n".implode("\n", $errors)."\n\n".$body->saveXML())
+        ->and($client->lastRequest()['method'])->toBe($method->value)
+        ->and($body->documentElement?->localName)->toBe($method->value)
+        ->and($body->documentElement?->namespaceURI)->toBe('http://post.ondot.at')
+        ->and($client->requestedWsdl)->toBe(config('post-plc.endpoints.sandbox'));
+})->with('operations');
+
+it('drops nothing on the wire', function (ServiceMethods $method, Closure $data, bool $asRow): void {
+    ['payload' => $payload, 'body' => $body] = sendThroughContractClient($method, $data(), $asRow);
+
+    $missing = WireContract::missingPaths($payload, $body);
+
+    expect($missing)->toBe([], "{$method->value} dropped these payload paths on the wire:\n".implode("\n", $missing)."\n\n".$body->saveXML());
+})->with('operations');
+
+it('sends every shipment field the package supports', function (): void {
+    ['payload' => $payload] = sendThroughContractClient(ServiceMethods::ImportShipment, ContractData::fullShipment(), true);
+    $row = $payload['row'];
+
+    expect(array_keys($row))->toEqualCanonicalizing([
+        'ClientID', 'OrgUnitID', 'OrgUnitGuid', 'PrinterObject', 'CostCenterThirdPartyID', 'Number',
+        'DeliveryServiceThirdPartyID', 'OUShipperAddress', 'OUShipperReference1', 'OUShipperReference2',
+        'OURecipientAddress', 'OUImporterAddress', 'AlternativeReturnOrgUnitAddress', 'DeliveryInstruction',
+        'MovementReferenceNumber', 'CustomsDescription', 'CustomDataBit1', 'CustomDataBit2', 'CustomerProduct',
+        'RefBarcodeType', 'ReturnModeID', 'ReturnDays', 'ReturnOptionID', 'ColloList', 'ShipmentDocumentEntryList',
+        'FeatureList', 'BusinessDocumentEntryList',
+    ])
+        ->and($row['ColloList'])->toHaveCount(2)
+        ->and($row['ColloList'][0]['ColloCodeList'])->toHaveCount(3)
+        ->and($row['ColloList'][0]['ColloArticleList'][0])->toHaveCount(12)
+        ->and($row['FeatureList'])->toHaveCount(3)
+        ->and($row['FeatureList'][1])->toHaveKeys(['Value1', 'Value2', 'Value3', 'Value4', 'Name'])
+        ->and($row['ShipmentDocumentEntryList'][0])->toHaveCount(13)
+        ->and($row['ShipmentDocumentEntryList'][0])->not->toHaveKey('DocumentDate')
+        ->and($row['OUShipperAddress'])->toHaveCount(23);
+});
+
+it('rejects ImportPickupOrder, which is not a PLC operation', function (): void {
+    PlcSoapFake::install();
+
+    $request = new ImportPickupOrderRequest(
+        ...contractCredentials(),
+        row: new PickupOrderRow(
+            PickupAddress: ContractData::minimalAddress(),
+            PickupDateTimeWindow: new PickupDateTimeWindowRow('2026-12-09T00:00:00', '08:00', '12:00'),
+            NumberOfPackages: 1,
+            ShipmentNumberList: null,
+            PickupLocationType: PickupLocationTypes::PersonalHandover,
+            SecurePickupLocationType: null,
+            OtherSecurePickupLocation: null,
+            ContactPersonName: 'Max Mustermann',
+            ContactPersonTel: null,
+            ContactPersonEmail: null,
+            Reference1: null,
+            Reference2: null,
+            AcceptTermsAndConditions: true,
+        ),
+    );
+
+    app(LaravelPostPlc::class)->request(ServiceMethods::ImportPickupOrder, $request);
+})->throws(SoapFault::class, 'Function ("ImportPickupOrder") is not a valid method for this service');
+
+it('notices a key that SoapClient silently drops', function (): void {
+    $client = PlcSoapFake::install();
+
+    app(LaravelPostPlc::class)->request(ServiceMethods::PerformEndOfDay, [...contractCredentials(), 'orgUnitGUID' => 'x']);
+
+    expect(WireContract::missingPaths([...contractCredentials(), 'orgUnitGUID' => 'x'], $client->lastRequestBody()))
+        ->toBe(['orgUnitGUID']);
+});
+
+it('notices a body that breaks the schema', function (): void {
+    $body = new DOMDocument;
+    $body->loadXML('<PerformEndOfDay xmlns="http://post.ondot.at"><clientID>not-a-number</clientID><Unknown/></PerformEndOfDay>');
+
+    expect(WireContract::schemaErrors($body))->not->toBe([]);
+});

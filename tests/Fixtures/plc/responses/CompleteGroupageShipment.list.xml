@@ -1,0 +1,57 @@
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+   <s:Body>
+      <CompleteGroupageShipmentResponse xmlns="http://post.ondot.at">
+         <CompleteGroupageShipmentResult xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+            <ColloArticleList>
+               <ColloArticleRow>
+                  <ArticleName>Musterartikel 1</ArticleName>
+                  <ArticleNumber>ART-0001</ArticleNumber>
+                  <ColloNumberOriginExport>EXPORT-0001</ColloNumberOriginExport>
+                  <ConsumerUnitNetWeight>0.2500</ConsumerUnitNetWeight>
+                  <CountryOfOriginID>AT</CountryOfOriginID>
+                  <CurrencyID>EUR</CurrencyID>
+                  <CustomsOptionID>1</CustomsOptionID>
+                  <DeclarationOfOrigin>true</DeclarationOfOrigin>
+                  <HSTariffNumber>95030000</HSTariffNumber>
+                  <Quantity>1.0000</Quantity>
+                  <UnitID>PCE</UnitID>
+                  <ValueOfGoodsPerUnit>9.9000</ValueOfGoodsPerUnit>
+               </ColloArticleRow>
+               <ColloArticleRow>
+                  <ArticleName>Musterdokumente</ArticleName>
+                  <ArticleNumber i:nil="true"/>
+                  <ColloNumberOriginExport i:nil="true"/>
+                  <ConsumerUnitNetWeight i:nil="true"/>
+                  <CountryOfOriginID i:nil="true"/>
+                  <CurrencyID i:nil="true"/>
+                  <CustomsOptionID>3</CustomsOptionID>
+                  <DeclarationOfOrigin>false</DeclarationOfOrigin>
+                  <HSTariffNumber i:nil="true"/>
+                  <Quantity i:nil="true"/>
+                  <UnitID i:nil="true"/>
+                  <ValueOfGoodsPerUnit i:nil="true"/>
+               </ColloArticleRow>
+            </ColloArticleList>
+            <ColloCodeList>
+               <ColloCodeRow>
+                  <Code>1000000000000000000041</Code>
+                  <NumberTypeID>213</NumberTypeID>
+                  <OUCarrierThirdPartyID>OEPAG-DEF</OUCarrierThirdPartyID>
+               </ColloCodeRow>
+               <ColloCodeRow>
+                  <Code>CC000000041AT</Code>
+                  <NumberTypeID>1</NumberTypeID>
+                  <OUCarrierThirdPartyID i:nil="true"/>
+               </ColloCodeRow>
+            </ColloCodeList>
+            <Height>80</Height>
+            <Length>120</Length>
+            <Weight>40.0000</Weight>
+            <Width>100</Width>
+         </CompleteGroupageShipmentResult>
+         <labelData>JVBERi0xLjQK</labelData>
+         <errorCode i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>
+         <errorMessage i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>
+      </CompleteGroupageShipmentResponse>
+   </s:Body>
+</s:Envelope>

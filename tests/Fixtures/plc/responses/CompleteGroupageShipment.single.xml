@@ -1,0 +1,23 @@
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+   <s:Body>
+      <CompleteGroupageShipmentResponse xmlns="http://post.ondot.at">
+         <CompleteGroupageShipmentResult xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+            <ColloArticleList i:nil="true"/>
+            <ColloCodeList>
+               <ColloCodeRow>
+                  <Code>1000000000000000000031</Code>
+                  <NumberTypeID>213</NumberTypeID>
+                  <OUCarrierThirdPartyID>OEPAG-DEF</OUCarrierThirdPartyID>
+               </ColloCodeRow>
+            </ColloCodeList>
+            <Height i:nil="true"/>
+            <Length i:nil="true"/>
+            <Weight>12.5000</Weight>
+            <Width i:nil="true"/>
+         </CompleteGroupageShipmentResult>
+         <labelData>JVBERi0xLjQK</labelData>
+         <errorCode i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>
+         <errorMessage i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>
+      </CompleteGroupageShipmentResponse>
+   </s:Body>
+</s:Envelope>

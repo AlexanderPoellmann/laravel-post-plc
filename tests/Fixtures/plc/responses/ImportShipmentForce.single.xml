@@ -1,0 +1,42 @@
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+   <s:Body>
+      <ImportShipmentForceResponse xmlns="http://post.ondot.at">
+         <ImportShipmentForceResult xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+            <ColloRow>
+               <ColloArticleList>
+                  <ColloArticleRow>
+                     <ArticleName>Musterartikel 1</ArticleName>
+                     <ArticleNumber>ART-0001</ArticleNumber>
+                     <ColloNumberOriginExport i:nil="true"/>
+                     <ConsumerUnitNetWeight>0.2500</ConsumerUnitNetWeight>
+                     <CountryOfOriginID>AT</CountryOfOriginID>
+                     <CurrencyID>EUR</CurrencyID>
+                     <CustomsOptionID>1</CustomsOptionID>
+                     <DeclarationOfOrigin>false</DeclarationOfOrigin>
+                     <HSTariffNumber>95030000</HSTariffNumber>
+                     <Quantity>1.0000</Quantity>
+                     <UnitID>PCE</UnitID>
+                     <ValueOfGoodsPerUnit>9.9000</ValueOfGoodsPerUnit>
+                  </ColloArticleRow>
+               </ColloArticleList>
+               <ColloCodeList>
+                  <ColloCodeRow>
+                     <Code>1000000000000000000011</Code>
+                     <NumberTypeID>213</NumberTypeID>
+                     <OUCarrierThirdPartyID>OEPAG-DEF</OUCarrierThirdPartyID>
+                  </ColloCodeRow>
+               </ColloCodeList>
+               <Height>10</Height>
+               <Length>30</Length>
+               <Weight>1.2000</Weight>
+               <Width>20</Width>
+            </ColloRow>
+         </ImportShipmentForceResult>
+         <zplLabelData>^XA^FO50,50^FDMuster^FS^XZ</zplLabelData>
+         <pdfData>JVBERi0xLjQK</pdfData>
+         <shipmentDocuments i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>
+         <errorCode i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>
+         <errorMessage i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>
+      </ImportShipmentForceResponse>
+   </s:Body>
+</s:Envelope>

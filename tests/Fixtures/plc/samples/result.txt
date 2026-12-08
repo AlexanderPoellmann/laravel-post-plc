@@ -1,0 +1,41 @@
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+   <s:Body>
+      <ImportShipmentResponse xmlns="http://post.ondot.at">
+         <ImportShipmentResult xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+            <ColloRow>
+               <ColloArticleList i:nil="true"/>
+               <ColloCodeList>
+                  <ColloCodeRow>
+                     <Code>1000000500113230110301</Code>
+                     <NumberTypeID>213</NumberTypeID>
+                     <OUCarrierThirdPartyID>OEPAG-DEF</OUCarrierThirdPartyID>
+                  </ColloCodeRow>
+               </ColloCodeList>
+               <Height i:nil="true"/>
+               <Length i:nil="true"/>
+               <Weight>17.0000</Weight>
+               <Width i:nil="true"/>
+            </ColloRow>
+            <ColloRow>
+               <ColloArticleList i:nil="true"/>
+               <ColloCodeList>
+                  <ColloCodeRow>
+                     <Code>1000000500113240110308</Code>
+                     <NumberTypeID>213</NumberTypeID>
+                     <OUCarrierThirdPartyID>OEPAG-DEF</OUCarrierThirdPartyID>
+                  </ColloCodeRow>
+               </ColloCodeList>
+               <Height i:nil="true"/>
+               <Length i:nil="true"/>
+               <Weight>5.0000</Weight>
+               <Width i:nil="true"/>
+            </ColloRow>
+         </ImportShipmentResult>
+         <zplLabelData i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>
+         <pdfData>JVBERi0xLjQK</pdfData>
+         <shipmentDocuments i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>
+         <errorCode i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>
+         <errorMessage i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>
+      </ImportShipmentResponse>
+   </s:Body>
+</s:Envelope>

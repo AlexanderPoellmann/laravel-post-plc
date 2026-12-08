@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wsdl:definitions xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/" xmlns:wsx="http://schemas.xmlsoap.org/ws/2004/09/mex" xmlns:wsu="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd" xmlns:wsa10="http://www.w3.org/2005/08/addressing" xmlns:wsp="http://schemas.xmlsoap.org/ws/2004/09/policy" xmlns:wsap="http://schemas.xmlsoap.org/ws/2004/08/addressing/policy" xmlns:msc="http://schemas.microsoft.com/ws/2005/12/wsdl/contract" xmlns:soap12="http://schemas.xmlsoap.org/wsdl/soap12/" xmlns:wsa="http://schemas.xmlsoap.org/ws/2004/08/addressing" xmlns:wsam="http://www.w3.org/2007/05/addressing/metadata" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:tns="http://post.ondot.at" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/" xmlns:wsaw="http://www.w3.org/2006/05/addressing/wsdl" xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/" targetNamespace="http://post.ondot.at">
+  <wsdl:types>
+    <xsd:schema targetNamespace="http://post.ondot.at/Imports">
+      <xsd:import schemaLocation="ShippingService.xsd0.xsd" namespace="http://post.ondot.at"/>
+      <xsd:import schemaLocation="ShippingService.xsd1.xsd" namespace="http://schemas.microsoft.com/2003/10/Serialization/"/>
+      <xsd:import schemaLocation="ShippingService.xsd2.xsd" namespace="http://schemas.microsoft.com/2003/10/Serialization/Arrays"/>
+      <xsd:import schemaLocation="ShippingService.xsd3.xsd" namespace="http://Core.Model"/>
+      <xsd:import schemaLocation="ShippingService.xsd4.xsd" namespace="http://schemas.datacontract.org/2004/07/Post.Webservice"/>
+    </xsd:schema>
+  </wsdl:types>
+  <wsdl:message name="IShippingService_ImportShipment_InputMessage">
+    <wsdl:part name="parameters" element="tns:ImportShipment"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_ImportShipment_OutputMessage">
+    <wsdl:part name="parameters" element="tns:ImportShipmentResponse"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_ImportShipmentAndGenerateBarcode_InputMessage">
+    <wsdl:part name="parameters" element="tns:ImportShipmentAndGenerateBarcode"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_ImportShipmentAndGenerateBarcode_OutputMessage">
+    <wsdl:part name="parameters" element="tns:ImportShipmentAndGenerateBarcodeResponse"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_ImportShipmentReturnImage_InputMessage">
+    <wsdl:part name="parameters" element="tns:ImportShipmentReturnImage"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_ImportShipmentReturnImage_OutputMessage">
+    <wsdl:part name="parameters" element="tns:ImportShipmentReturnImageResponse"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_ImportShipmentForce_InputMessage">
+    <wsdl:part name="parameters" element="tns:ImportShipmentForce"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_ImportShipmentForce_OutputMessage">
+    <wsdl:part name="parameters" element="tns:ImportShipmentForceResponse"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_ImportAddress_InputMessage">
+    <wsdl:part name="parameters" element="tns:ImportAddress"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_ImportAddress_OutputMessage">
+    <wsdl:part name="parameters" element="tns:ImportAddressResponse"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_PerformEndOfDay_InputMessage">
+    <wsdl:part name="parameters" element="tns:PerformEndOfDay"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_PerformEndOfDay_OutputMessage">
+    <wsdl:part name="parameters" element="tns:PerformEndOfDayResponse"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_PerformEndOfDaySelect_InputMessage">
+    <wsdl:part name="parameters" element="tns:PerformEndOfDaySelect"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_PerformEndOfDaySelect_OutputMessage">
+    <wsdl:part name="parameters" element="tns:PerformEndOfDaySelectResponse"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_GetAllowedServicesForCountry_InputMessage">
+    <wsdl:part name="parameters" element="tns:GetAllowedServicesForCountry"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_GetAllowedServicesForCountry_OutputMessage">
+    <wsdl:part name="parameters" element="tns:GetAllowedServicesForCountryResponse"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_CancelShipments_InputMessage">
+    <wsdl:part name="parameters" element="tns:CancelShipments"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_CancelShipments_OutputMessage">
+    <wsdl:part name="parameters" element="tns:CancelShipmentsResponse"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_GetAvailableTimeWindowsForPickupOrder_InputMessage">
+    <wsdl:part name="parameters" element="tns:GetAvailableTimeWindowsForPickupOrder"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_GetAvailableTimeWindowsForPickupOrder_OutputMessage">
+    <wsdl:part name="parameters" element="tns:GetAvailableTimeWindowsForPickupOrderResponse"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_ImportPickupOrderBusiness_InputMessage">
+    <wsdl:part name="parameters" element="tns:ImportPickupOrderBusiness"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_ImportPickupOrderBusiness_OutputMessage">
+    <wsdl:part name="parameters" element="tns:ImportPickupOrderBusinessResponse"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_CancelPickupOrder_InputMessage">
+    <wsdl:part name="parameters" element="tns:CancelPickupOrder"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_CancelPickupOrder_OutputMessage">
+    <wsdl:part name="parameters" element="tns:CancelPickupOrderResponse"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_BuildGroupageShipment_InputMessage">
+    <wsdl:part name="parameters" element="tns:BuildGroupageShipment"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_BuildGroupageShipment_OutputMessage">
+    <wsdl:part name="parameters" element="tns:BuildGroupageShipmentResponse"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_CompleteGroupageShipment_InputMessage">
+    <wsdl:part name="parameters" element="tns:CompleteGroupageShipment"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_CompleteGroupageShipment_OutputMessage">
+    <wsdl:part name="parameters" element="tns:CompleteGroupageShipmentResponse"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_ImportBusinessMailPosting_InputMessage">
+    <wsdl:part name="parameters" element="tns:ImportBusinessMailPosting"/>
+  </wsdl:message>
+  <wsdl:message name="IShippingService_ImportBusinessMailPosting_OutputMessage">
+    <wsdl:part name="parameters" element="tns:ImportBusinessMailPostingResponse"/>
+  </wsdl:message>
+  <wsdl:portType name="IShippingService">
+    <wsdl:operation name="ImportShipment">
+      <wsdl:input wsaw:Action="http://post.ondot.at/IShippingService/ImportShipment" message="tns:IShippingService_ImportShipment_InputMessage"/>
+      <wsdl:output wsaw:Action="http://post.ondot.at/IShippingService/ImportShipmentResponse" message="tns:IShippingService_ImportShipment_OutputMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="ImportShipmentAndGenerateBarcode">
+      <wsdl:input wsaw:Action="http://post.ondot.at/IShippingService/ImportShipmentAndGenerateBarcode" message="tns:IShippingService_ImportShipmentAndGenerateBarcode_InputMessage"/>
+      <wsdl:output wsaw:Action="http://post.ondot.at/IShippingService/ImportShipmentAndGenerateBarcodeResponse" message="tns:IShippingService_ImportShipmentAndGenerateBarcode_OutputMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="ImportShipmentReturnImage">
+      <wsdl:input wsaw:Action="http://post.ondot.at/IShippingService/ImportShipmentReturnImage" message="tns:IShippingService_ImportShipmentReturnImage_InputMessage"/>
+      <wsdl:output wsaw:Action="http://post.ondot.at/IShippingService/ImportShipmentReturnImageResponse" message="tns:IShippingService_ImportShipmentReturnImage_OutputMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="ImportShipmentForce">
+      <wsdl:input wsaw:Action="http://post.ondot.at/IShippingService/ImportShipmentForce" message="tns:IShippingService_ImportShipmentForce_InputMessage"/>
+      <wsdl:output wsaw:Action="http://post.ondot.at/IShippingService/ImportShipmentForceResponse" message="tns:IShippingService_ImportShipmentForce_OutputMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="ImportAddress">
+      <wsdl:input wsaw:Action="http://post.ondot.at/IShippingService/ImportAddress" message="tns:IShippingService_ImportAddress_InputMessage"/>
+      <wsdl:output wsaw:Action="http://post.ondot.at/IShippingService/ImportAddressResponse" message="tns:IShippingService_ImportAddress_OutputMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="PerformEndOfDay">
+      <wsdl:input wsaw:Action="http://post.ondot.at/IShippingService/PerformEndOfDay" message="tns:IShippingService_PerformEndOfDay_InputMessage"/>
+      <wsdl:output wsaw:Action="http://post.ondot.at/IShippingService/PerformEndOfDayResponse" message="tns:IShippingService_PerformEndOfDay_OutputMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="PerformEndOfDaySelect">
+      <wsdl:input wsaw:Action="http://post.ondot.at/IShippingService/PerformEndOfDaySelect" message="tns:IShippingService_PerformEndOfDaySelect_InputMessage"/>
+      <wsdl:output wsaw:Action="http://post.ondot.at/IShippingService/PerformEndOfDaySelectResponse" message="tns:IShippingService_PerformEndOfDaySelect_OutputMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetAllowedServicesForCountry">
+      <wsdl:input wsaw:Action="http://post.ondot.at/IShippingService/GetAllowedServicesForCountry" message="tns:IShippingService_GetAllowedServicesForCountry_InputMessage"/>
+      <wsdl:output wsaw:Action="http://post.ondot.at/IShippingService/GetAllowedServicesForCountryResponse" message="tns:IShippingService_GetAllowedServicesForCountry_OutputMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="CancelShipments">
+      <wsdl:input wsaw:Action="http://post.ondot.at/IShippingService/CancelShipments" message="tns:IShippingService_CancelShipments_InputMessage"/>
+      <wsdl:output wsaw:Action="http://post.ondot.at/IShippingService/CancelShipmentsResponse" message="tns:IShippingService_CancelShipments_OutputMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetAvailableTimeWindowsForPickupOrder">
+      <wsdl:input wsaw:Action="http://post.ondot.at/IShippingService/GetAvailableTimeWindowsForPickupOrder" message="tns:IShippingService_GetAvailableTimeWindowsForPickupOrder_InputMessage"/>
+      <wsdl:output wsaw:Action="http://post.ondot.at/IShippingService/GetAvailableTimeWindowsForPickupOrderResponse" message="tns:IShippingService_GetAvailableTimeWindowsForPickupOrder_OutputMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="ImportPickupOrderBusiness">
+      <wsdl:input wsaw:Action="http://post.ondot.at/IShippingService/ImportPickupOrderBusiness" message="tns:IShippingService_ImportPickupOrderBusiness_InputMessage"/>
+      <wsdl:output wsaw:Action="http://post.ondot.at/IShippingService/ImportPickupOrderBusinessResponse" message="tns:IShippingService_ImportPickupOrderBusiness_OutputMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="CancelPickupOrder">
+      <wsdl:input wsaw:Action="http://post.ondot.at/IShippingService/CancelPickupOrder" message="tns:IShippingService_CancelPickupOrder_InputMessage"/>
+      <wsdl:output wsaw:Action="http://post.ondot.at/IShippingService/CancelPickupOrderResponse" message="tns:IShippingService_CancelPickupOrder_OutputMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="BuildGroupageShipment">
+      <wsdl:input wsaw:Action="http://post.ondot.at/IShippingService/BuildGroupageShipment" message="tns:IShippingService_BuildGroupageShipment_InputMessage"/>
+      <wsdl:output wsaw:Action="http://post.ondot.at/IShippingService/BuildGroupageShipmentResponse" message="tns:IShippingService_BuildGroupageShipment_OutputMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="CompleteGroupageShipment">
+      <wsdl:input wsaw:Action="http://post.ondot.at/IShippingService/CompleteGroupageShipment" message="tns:IShippingService_CompleteGroupageShipment_InputMessage"/>
+      <wsdl:output wsaw:Action="http://post.ondot.at/IShippingService/CompleteGroupageShipmentResponse" message="tns:IShippingService_CompleteGroupageShipment_OutputMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="ImportBusinessMailPosting">
+      <wsdl:input wsaw:Action="http://post.ondot.at/IShippingService/ImportBusinessMailPosting" message="tns:IShippingService_ImportBusinessMailPosting_InputMessage"/>
+      <wsdl:output wsaw:Action="http://post.ondot.at/IShippingService/ImportBusinessMailPostingResponse" message="tns:IShippingService_ImportBusinessMailPosting_OutputMessage"/>
+    </wsdl:operation>
+  </wsdl:portType>
+</wsdl:definitions>

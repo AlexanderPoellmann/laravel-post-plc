@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Entry point for validating captured request and response bodies against the committed PLC schema. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:import namespace="http://post.ondot.at" schemaLocation="wsdl/ShippingService.xsd0.xsd"/>
+</xs:schema>
