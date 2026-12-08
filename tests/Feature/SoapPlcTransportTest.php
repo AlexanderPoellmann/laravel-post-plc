@@ -95,6 +95,7 @@ it('converts a SoapFault into a PlcRequestException', function (bool $trace): vo
             ->and($exception->errorCode)->toBe('s:Server')
             ->and($exception->errorMessage)->toBe('Der Dienst ist nicht verfügbar.')
             ->and($exception->getPrevious())->toBe($fault)
+            ->and($exception->response)->toBeNull()
             ->and($exception->getMessage())->toBe('ImportShipment failed [s:Server]: Der Dienst ist nicht verfügbar.')
             ->and($exception->requestXml)->toBe($trace ? '<request>ImportShipment</request>' : null)
             ->and($exception->responseXml)->toBe($trace ? '<response>ImportShipment</response>' : null);

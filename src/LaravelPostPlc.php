@@ -14,6 +14,7 @@ use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentReturnIm
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\InvalidPlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
 use AlexanderPoellmann\LaravelPostPlc\Support\PayloadNormalizer;
 use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
 use Illuminate\Support\Collection;
@@ -146,29 +147,47 @@ class LaravelPostPlc
      *
      * @param  class-string<T>  $dataClass
      * @return T
+     *
+     * @throws PlcResponseException when the response of a shipment-creating call cannot be hydrated
      */
     public function toData(string $dataClass): Data
     {
-        return $dataClass::from($this->toArray());
+        return $this->readingShipmentResponse(fn (): Data => $dataClass::from($this->toArray()));
     }
 
+    /**
+     * @throws PlcResponseException when the response of a shipment-creating call cannot be hydrated
+     */
     public function toObject(): Data
     {
         if ($this->response === null) {
             throw new LogicException('No successful PLC response is available.');
         }
 
-        return match ($this->method) {
-            ServiceMethods::ImportShipment => ImportShipmentResult::from($this->toArray()),
-            ServiceMethods::ImportShipmentAndGenerateBarcode => ImportShipmentAndGenerateBarcodeResult::from($this->toArray()),
-            ServiceMethods::ImportShipmentReturnImage => ImportShipmentReturnImageResult::from($this->toArray()),
-            ServiceMethods::ImportShipmentForce => ImportShipmentForceResult::from($this->toArray()),
-            ServiceMethods::CompleteGroupageShipment => CompleteGroupageShipmentResult::from($this->toArray()),
+        $dataClass = match ($this->method) {
+            ServiceMethods::ImportShipment => ImportShipmentResult::class,
+            ServiceMethods::ImportShipmentAndGenerateBarcode => ImportShipmentAndGenerateBarcodeResult::class,
+            ServiceMethods::ImportShipmentReturnImage => ImportShipmentReturnImageResult::class,
+            ServiceMethods::ImportShipmentForce => ImportShipmentForceResult::class,
+            ServiceMethods::CompleteGroupageShipment => CompleteGroupageShipmentResult::class,
             null => throw new LogicException('No PLC call has been made yet.'),
             default => throw new LogicException(sprintf(
                 'No built-in response DTO is registered for %s. Use toArray(), toCollection(), or toData(YourData::class).',
                 $this->method->value,
             )),
         };
+
+        return $this->readingShipmentResponse(fn (): Data => $dataClass::from($this->toArray()));
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $read
+     * @return T
+     */
+    private function readingShipmentResponse(callable $read): mixed
+    {
+        return $this->response === null ? $read() : PlcResponseException::guard($this->response, $read);
     }
 }

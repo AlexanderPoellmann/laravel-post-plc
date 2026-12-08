@@ -8,9 +8,11 @@ use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentResult;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\InvalidPlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
+use Spatie\LaravelData\Exceptions\CannotCreateData;
 
 it('hydrates the response DTO for a successful import', function (ServiceMethods $method, string $dataClass): void {
     $client = new LaravelPostPlc(transport: new FakePlcTransport(['pdfData' => 'label-data']));
@@ -77,6 +79,77 @@ it('uses the selected endpoint and preserves false and zero in SOAP payloads', f
     'sandbox' => [true, 'https://sandbox.invalid'],
     'production' => [false, 'https://production.invalid'],
 ]);
+
+/** An ImportShipment response whose second collo code has no NumberTypeID, so ColloCode cannot be created. */
+function brokenShipmentResponse(string $method = 'ImportShipment'): array
+{
+    return [
+        $method.'Result' => (object) ['ColloRow' => [
+            (object) ['ColloCodeList' => (object) ['ColloCodeRow' => [
+                (object) ['Code' => '1000000000000000000051', 'NumberTypeID' => 213],
+                (object) ['Code' => 'CC000000051AT'],
+            ]]],
+            (object) ['ColloCodeList' => (object) ['ColloCodeRow' => [
+                (object) ['Code' => '1000000000000000000052', 'NumberTypeID' => 213],
+            ]]],
+        ]],
+        'pdfData' => 'JVBERi0xLjQK',
+        'zplLabelData' => '^XA^FDMuster^FS^XZ',
+    ];
+}
+
+it('keeps the response of a created shipment when toObject() cannot hydrate it', function (ServiceMethods $method): void {
+    $client = new LaravelPostPlc(transport: new FakePlcTransport(brokenShipmentResponse($method->value)));
+    $client->request($method, []);
+
+    try {
+        $client->toObject();
+        test()->fail('Expected a PlcResponseException.');
+    } catch (PlcResponseException $exception) {
+        expect($exception->method)->toBe($method)
+            ->and($exception->trackingCodes)->toBe(['1000000000000000000051', 'CC000000051AT', '1000000000000000000052'])
+            ->and($exception->response)->toBe($client->getResponse())
+            ->and($exception->response->result['pdfData'])->toBe('JVBERi0xLjQK')
+            ->and($exception->response->result['zplLabelData'])->toBe('^XA^FDMuster^FS^XZ')
+            ->and($exception->getPrevious())->not->toBeNull()
+            ->and($exception->getMessage())->toContain('1000000000000000000051, CC000000051AT, 1000000000000000000052')
+            ->and($exception->getMessage())->toContain('$exception->response')
+            ->and($exception->getMessage())->not->toContain('JVBERi0xLjQK')
+            ->and($exception->getMessage())->not->toContain('^XA');
+    }
+})->with([
+    ServiceMethods::ImportShipment,
+    ServiceMethods::ImportShipmentAndGenerateBarcode,
+    ServiceMethods::ImportShipmentReturnImage,
+    ServiceMethods::ImportShipmentForce,
+]);
+
+it('keeps the response of a completed groupage shipment when it cannot be hydrated', function (): void {
+    $client = new LaravelPostPlc(transport: new FakePlcTransport([
+        'CompleteGroupageShipmentResult' => (object) [
+            'ColloCodeList' => (object) ['ColloCodeRow' => [(object) ['Code' => 'PALLET-0001']]],
+        ],
+        'labelData' => 'JVBERi0xLjQK',
+    ]));
+    $client->request(ServiceMethods::CompleteGroupageShipment, []);
+
+    expect(fn () => $client->toObject())->toThrow(
+        fn (PlcResponseException $exception) => expect($exception->trackingCodes)->toBe(['PALLET-0001'])
+            ->and($exception->response->result['labelData'])->toBe('JVBERi0xLjQK'),
+    );
+});
+
+it('guards toData() for shipment-creating operations only', function (): void {
+    $client = new LaravelPostPlc(transport: (new FakePlcTransport)->using(
+        static fn (ServiceMethods $method): array => brokenShipmentResponse(),
+    ));
+
+    $client->request(ServiceMethods::ImportShipment, []);
+    expect(fn () => $client->toData(ImportShipmentResult::class))->toThrow(PlcResponseException::class);
+
+    $client->request(ServiceMethods::CancelShipments, []);
+    expect(fn () => $client->toData(ImportShipmentResult::class))->toThrow(CannotCreateData::class);
+});
 
 it('rejects an endpoint that is a WSDL address when the configuration loads', function (string $key, string $value): void {
     config()->set($key, $value);

@@ -14,6 +14,7 @@ use AlexanderPoellmann\LaravelPostPlc\Enums\CustomsOptions;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Enums\Units;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServicesResolver;
 use AlexanderPoellmann\LaravelPostPlc\Shipping\PostPlcShippingAdapter;
@@ -263,5 +264,28 @@ it('receives a list with one item as a one-element array', function (): void {
     expect($parcels)->toBeArray()->toHaveCount(1)
         ->and($parcels[0]->ColloCodeList->ColloCodeRow)->toBeArray()->toHaveCount(1)
         ->and($parcels[0]->ColloCodeList->ColloCodeRow[0]->Code)->toBe('1000000000000000000011')
-        ->and($parcels[0]->ColloArticleList->ColloArticleRow)->toBeArray()->toHaveCount(1);
+        ->and($parcels[0]->ColloArticleList->ColloArticleRow)->toBeArray()->toHaveCount(1)
+        ->and($response->trackingCodes())->toBe(['1000000000000000000011']);
+});
+
+it('keeps Post\'s answer when a created shipment cannot be hydrated', function (): void {
+    $sample = (string) file_get_contents(CapturingSoapClient::fixtures().'/samples/result.txt');
+    $broken = preg_replace('#<NumberTypeID>213</NumberTypeID>#', '<NumberTypeID i:nil="true"/>', $sample, 1);
+    PlcSoapFake::install()->respondWith((string) $broken);
+
+    try {
+        app(PostPlcShippingAdapter::class)
+            ->forProduct(PostProductCodes::PaketOesterreich)
+            ->createShipment(new Shipment(
+                sender: new Address('Musterabsender GmbH', 'Musterstraße', '1010', 'Wien', 'AT', houseNumber: '1', email: 'versand@example.com'),
+                recipient: new Address('Musterempfänger', 'Musterstraße', '1030', 'Wien', 'AT', houseNumber: '2', phone: '+43 1 0000000'),
+                parcels: [new Parcel(17000), new Parcel(5000)],
+            ));
+        test()->fail('Expected a PlcResponseException.');
+    } catch (PlcResponseException $exception) {
+        expect($exception->method)->toBe(ServiceMethods::ImportShipment)
+            ->and($exception->trackingCodes)->toBe(['1000000500113230110301', '1000000500113240110308'])
+            ->and($exception->response->result->pdfData)->toBe('JVBERi0xLjQK')
+            ->and($exception->response->location)->toBe('https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure');
+    }
 });

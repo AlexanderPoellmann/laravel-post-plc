@@ -5,15 +5,21 @@ declare(strict_types=1);
 use AlexanderPoellmann\LaravelPostPlc\Classes\Collo;
 use AlexanderPoellmann\LaravelPostPlc\Classes\Shipment;
 use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
+use AlexanderPoellmann\LaravelPostPlc\Contracts\PlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\FeatureRow;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\ShipmentValidationException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnLabelService;
 use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnShipmentFactory;
 use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\ShipmentFixtures;
+use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\RecordingSoapClientFactory;
+use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\ScriptedSoapClient;
+use AlexanderPoellmann\LaravelPostPlc\Transport\SoapPlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Validation\ShipmentValidator;
 
 it('creates a QR return through ImportShipmentAndGenerateBarcode', function (): void {
@@ -96,3 +102,71 @@ it('rejects invalid return shipments before calling PLC', function (): void {
     expect(fn () => $service->createLabel($shipment))->toThrow(ShipmentValidationException::class);
     expect($transport->calls)->toBe([]);
 });
+
+/**
+ * Call createLabel() with a domestic return or createQr() with a Retourpaket,
+ * through a client on the given transport.
+ */
+function createReturn(string $operation, PlcTransport $transport): mixed
+{
+    $client = new LaravelPostPlc(transport: $transport);
+    $shipment = (new ReturnShipmentFactory($client))->fromAddresses(
+        ShipmentFixtures::address('AT', true),
+        ShipmentFixtures::address('AT', true),
+    );
+
+    return (new ReturnLabelService($client, app(ShipmentValidator::class)))->{$operation}($shipment);
+}
+
+dataset('return operations', [
+    'createLabel' => ['createLabel', ServiceMethods::ImportShipment],
+    'createQr' => ['createQr', ServiceMethods::ImportShipmentAndGenerateBarcode],
+]);
+
+it('keeps the response when the collo codes of a return cannot be hydrated', function (string $operation, ServiceMethods $method): void {
+    $transport = new FakePlcTransport([
+        $method->value.'Result' => (object) ['ColloRow' => [
+            (object) ['ColloCodeList' => (object) ['ColloCodeRow' => [
+                (object) ['Code' => '1000000000000000000081', 'NumberTypeID' => 213],
+                (object) ['Code' => 'CC000000081AT', 'NumberTypeID' => 1, 'OUCarrierThirdPartyID' => ['broken']],
+            ]]],
+        ]],
+        'pdfData' => 'JVBERi0xLjQK',
+        'qrCode' => 'iVBORw0KGgo=',
+    ]);
+
+    try {
+        createReturn($operation, $transport);
+        test()->fail('Expected a PlcResponseException.');
+    } catch (PlcResponseException $exception) {
+        expect($exception->method)->toBe($method)
+            ->and($exception->trackingCodes)->toBe(['1000000000000000000081', 'CC000000081AT'])
+            ->and($exception->response->result['pdfData'])->toBe('JVBERi0xLjQK')
+            ->and($exception->response->result['qrCode'])->toBe('iVBORw0KGgo=');
+    }
+    $transport->assertSentCount(1);
+})->with('return operations');
+
+it('reports a return rejected with an errorCode as PlcRequestException with the response', function (string $operation, ServiceMethods $method): void {
+    $transport = new FakePlcTransport(['errorCode' => 'SN#10005', 'errorMessage' => 'Ungültige KundenID']);
+
+    try {
+        createReturn($operation, $transport);
+        test()->fail('Expected a PlcRequestException.');
+    } catch (PlcRequestException $exception) {
+        expect($exception->method)->toBe($method)
+            ->and($exception->errorCode)->toBe('SN#10005')
+            ->and($exception->errorMessage)->toBe('Ungültige KundenID')
+            ->and($exception->response?->result)->toBe(['errorCode' => 'SN#10005', 'errorMessage' => 'Ungültige KundenID']);
+    }
+})->with('return operations');
+
+it('reports a SOAP fault of a return as PlcRequestException', function (string $operation, ServiceMethods $method): void {
+    $fault = new SoapFault('Server', 'PLC unavailable');
+    $client = new ScriptedSoapClient(static fn (): never => throw $fault);
+
+    expect(fn () => createReturn($operation, new SoapPlcTransport(new RecordingSoapClientFactory($client))))->toThrow(
+        fn (PlcRequestException $exception) => expect($exception->method)->toBe($method)
+            ->and($exception->getPrevious())->toBe($fault),
+    );
+})->with('return operations');

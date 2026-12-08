@@ -16,6 +16,7 @@ use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterEncoding;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterLanguages;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Validation\ShipmentValidator;
 use AlexanderPoellmann\LaravelPostPlc\ValueObjects\ProductCode;
@@ -29,6 +30,7 @@ use AlexanderPoellmann\Shipping\Data\ShipmentResult;
 use AlexanderPoellmann\Shipping\Data\TrackingNumber;
 use InvalidArgumentException;
 use LogicException;
+use UnexpectedValueException;
 
 final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
 {
@@ -80,6 +82,10 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
         return new self($this->client, $this->product, $language, $labelSize, $paperLayout, $encoding, $this->validator);
     }
 
+    /**
+     * @throws PlcRequestException when Post rejects the shipment or the call fails
+     * @throws PlcResponseException when Post created the shipment but its response cannot be read
+     */
     public function createShipment(Shipment $shipment): ShipmentResult
     {
         if ($this->product === null) {
@@ -104,17 +110,19 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
         $row = $native->get();
         $this->validator->validate($row)->throwIfInvalid();
 
-        $this->client->request(ServiceMethods::ImportShipment, $row, asRow: true);
+        $response = $this->client->request(ServiceMethods::ImportShipment, $row, asRow: true);
         $result = $this->client->toData(ImportShipmentResult::class);
 
         if ($result->errorCode !== null && $result->errorCode !== '') {
-            throw new PlcRequestException(ServiceMethods::ImportShipment, $result->errorCode, $result->errorMessage);
+            throw new PlcRequestException(ServiceMethods::ImportShipment, $result->errorCode, $result->errorMessage, $response);
         }
 
-        $trackingNumbers = $this->trackingNumbers($result);
-        $labels = $this->labels($result, $trackingNumbers);
+        // From here on the shipment exists at Post: nothing may lose the response.
+        return PlcResponseException::guard($response, function () use ($result): ShipmentResult {
+            $trackingNumbers = $this->trackingNumbers($result);
 
-        return new ShipmentResult($trackingNumbers, $labels);
+            return new ShipmentResult($trackingNumbers, $this->labels($result, $trackingNumbers));
+        });
     }
 
     private function address(Address $address): AddressRow
@@ -203,7 +211,7 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
             $contents = base64_decode($result->pdfData, true);
 
             if ($contents === false || $contents === '') {
-                throw new PlcRequestException(ServiceMethods::ImportShipment, 'invalid_label_data', 'PLC returned invalid base64 PDF label data.');
+                throw new UnexpectedValueException('PLC returned invalid base64 PDF label data.');
             }
 
             $labels[] = new Label(

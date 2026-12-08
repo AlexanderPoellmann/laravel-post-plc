@@ -23,4 +23,20 @@ enum ServiceMethods: string
 
     /** @deprecated PLC API v2.0 documents ImportPickupOrderBusiness. */
     case ImportPickupOrder = 'ImportPickupOrder';
+
+    /**
+     * Whether a successful call creates a shipment at Post, so that a failure
+     * to read the response must not lead to a retry.
+     */
+    public function createsShipment(): bool
+    {
+        return match ($this) {
+            self::ImportShipment,
+            self::ImportShipmentAndGenerateBarcode,
+            self::ImportShipmentReturnImage,
+            self::ImportShipmentForce,
+            self::CompleteGroupageShipment => true,
+            default => false,
+        };
+    }
 }

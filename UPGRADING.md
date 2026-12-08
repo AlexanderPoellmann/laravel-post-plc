@@ -45,7 +45,7 @@ If you published the configuration, add the new section (the defaults apply when
 | `$response->errorCode` (magic property) | `$response->toArray()['errorCode']` or `LaravelPostPlc::toArray()` |
 | `$response->trace()` | `$response->requestXml`, `$response->responseXml` (with `PLC_TRACE=true`) |
 
-`PlcResponse` also has `method` and `location`. `toArray()`, `toCollection()`, `toData()` and `toObject()` on the client are unchanged.
+`PlcResponse` also has `method`, `location` and `trackingCodes()`. `toArray()`, `toCollection()`, `toData()` and `toObject()` on the client are unchanged.
 
 ### `ricorocks-digital-agency/soap` was removed
 
@@ -78,3 +78,13 @@ public function call(string $location, ServiceMethods $method, array $payload): 
 `$location` is the service address. Return `new PlcResponse($method, $location, $result)` and throw `PlcRequestException` when the call fails. To change only how `SoapClient` is built, bind your own `AlexanderPoellmann\LaravelPostPlc\Contracts\SoapClientFactory` instead.
 
 The test helper `FakePlcTransport` moved from the package's tests to `AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport`. Its calls are recorded under `location` instead of `endpoint`.
+
+### `PlcResponseException` and `PlcRequestException::$response`
+
+Once Post has answered `ImportShipment`, `ImportShipmentAndGenerateBarcode`, `ImportShipmentReturnImage`, `ImportShipmentForce` or `CompleteGroupageShipment`, the shipment exists. If the answer cannot be turned into DTOs or labels, `toObject()`, `toData()`, `PostPlcShippingAdapter::createShipment()` and both `ReturnLabelService` methods now throw `PlcResponseException`. It carries the complete response and every tracking code found. Do not retry on it: recover the label from `$exception->response` (see "Errors and recovery" in the README).
+
+Invalid base64 PDF data in the adapter used to throw `PlcRequestException` with the error code `invalid_label_data`; it now throws `PlcResponseException`, because the shipment already exists.
+
+`PlcRequestException` has a new optional `$response` (`?PlcResponse`). It is set when Post answered with an `errorCode`. The constructor's existing three arguments are unchanged.
+
+`ReturnLabelService::createLabel()` and `createQr()` now throw `PlcRequestException` when the response contains an `errorCode`, as the adapter does. Before, they returned the DTO and left the check to the caller.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlexanderPoellmann\LaravelPostPlc\Exceptions;
 
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
+use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
 use RuntimeException;
 use SoapFault;
 use Throwable;
@@ -16,6 +17,7 @@ use Throwable;
 final class PlcRequestException extends RuntimeException
 {
     /**
+     * @param  PlcResponse|null  $response  Post's answer, when it answered with an errorCode
      * @param  string|null  $requestXml  the SOAP request of a failed call, when tracing is enabled
      * @param  string|null  $responseXml  the SOAP response of a failed call, when tracing is enabled
      */
@@ -23,6 +25,7 @@ final class PlcRequestException extends RuntimeException
         public readonly ServiceMethods $method,
         public readonly string $errorCode,
         public readonly ?string $errorMessage,
+        public readonly ?PlcResponse $response = null,
         ?Throwable $previous = null,
         public readonly ?string $requestXml = null,
         public readonly ?string $responseXml = null,

@@ -114,7 +114,7 @@ The adapter supports PDF, ZPL2, PDFZPL2 and None through `ImportShipment`. JPEG,
 
 Weights are converted from grams to kilograms. Dimensions are rounded up from millimeters to whole centimeters. The shared reference maps to both PLC `Number` and `OUShipperReference1`, so it must satisfy the 50-character `Number` limit. The shipping date maps to `ShippingDateTimeFrom`, converted to Austrian local time and sent without an offset: a shipping date of `2026-09-25 10:30:00 UTC` is sent as `2026-09-25T12:30:00` (see [Dates and time zone](#dates-and-time-zone)).
 
-The adapter runs `ShipmentValidator` before sending and throws `ShipmentValidationException` for invalid PLC input. A missing product throws `LogicException`; invalid product or printer configuration throws `InvalidArgumentException`. PLC error responses, invalid PDF encoding and failed calls (a `SoapFault`, available as `getPrevious()`) throw `PlcRequestException`. Creation is not automatically retried. Use the native shipment API below for customs articles, additional services, return settings and other PLC fields that the shared shipment cannot express.
+The adapter runs `ShipmentValidator` before sending and throws `ShipmentValidationException` for invalid PLC input. A missing product throws `LogicException`; invalid product or printer configuration throws `InvalidArgumentException`. PLC error responses and failed calls throw `PlcRequestException`. When Post created the shipment but the answer cannot be read (for example invalid PDF encoding), the adapter throws `PlcResponseException`; see [Errors and recovery](#errors-and-recovery). Creation is not automatically retried. Use the native shipment API below for customs articles, additional services, return settings and other PLC fields that the shared shipment cannot express.
 
 Laravel registers the concrete adapter as a scoped service under the shared `shipping.adapters` tag. It does not bind `Carrier` or any capability interface globally, so applications can discover both Post and DPD adapters and select the needed concrete service:
 
@@ -318,7 +318,7 @@ $result = app(ReturnLabelService::class)->createLabel($returnShipment);
 $pdf = $result->pdfData;
 ```
 
-For an Austrian sender and Austrian return recipient, the factory defaults to `Retourpaket` (`28`) and a PDF printer. The service validates the shipment before sending it. Inspect `errorCode` and `errorMessage` on the returned DTO before using its label data.
+For an Austrian sender and Austrian return recipient, the factory defaults to `Retourpaket` (`28`) and a PDF printer. The service validates the shipment before sending it. A response with an `errorCode` throws `PlcRequestException`; a response that cannot be read throws `PlcResponseException` (see [Errors and recovery](#errors-and-recovery)).
 
 ### QR / paperless domestic return
 
@@ -437,6 +437,47 @@ $shipment = (new Shipment)
 ```
 
 Use `ColloArticleRow::documents()` and `ColloArticleRow::goods()` for customs contents.
+
+## Errors and recovery
+
+The package throws two exceptions for PLC calls:
+
+| Exception | Meaning | Retry? |
+|---|---|---|
+| `PlcRequestException` | Post did not carry out the request: it answered with an `errorCode`, or the call failed (a `SoapFault`, available as `getPrevious()`). `errorCode` and `errorMessage` describe the problem; `$response` holds Post's answer when there is one. | After fixing the cause. A timeout or connection error is also reported here; for a shipment-creating call, check in PLC whether the shipment was created before sending it again. |
+| `PlcResponseException` | Post **accepted** a shipment-creating request (`ImportShipment`, `ImportShipmentAndGenerateBarcode`, `ImportShipmentReturnImage`, `ImportShipmentForce`, `CompleteGroupageShipment`), but the answer could not be turned into DTOs or labels. The shipment exists. | **No.** A retry creates a duplicate shipment. Recover the result instead. |
+
+`PlcResponseException` carries:
+
+- `$exception->response`: the complete `PlcResponse`. `$exception->response->result` is what `SoapClient` returned, including the label data; `$exception->response->toArray()` gives it as an array.
+- `$exception->trackingCodes`: every tracking code found in the answer (every `Code` below a `ColloCodeList`), collected without the DTOs.
+- `$exception->method` and `getPrevious()`, the error that stopped the hydration.
+
+Its message lists the tracking codes and never contains label data, so it can be logged.
+
+```php
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
+
+try {
+    $result = $adapter->createShipment($shipment);
+} catch (PlcResponseException $exception) {
+    // The shipment exists. Store what Post returned and fix the reading later.
+    $raw = $exception->response->toArray();
+
+    $order->update([
+        'tracking_numbers' => $exception->trackingCodes,
+        'plc_response' => $raw, // contains pdfData / zplLabelData
+    ]);
+
+    report($exception);
+} catch (PlcRequestException $exception) {
+    // Post rejected the shipment or the call failed: nothing was created
+    // (check PLC after a timeout), so it can be corrected and sent again.
+}
+```
+
+For the PDF label, use `$raw['pdfData']` (base64) or `$raw['zplLabelData']`. The same applies to `toObject()`, `toData()` for these operations, and `ReturnLabelService::createLabel()`/`createQr()`.
 
 ## Testing your application
 

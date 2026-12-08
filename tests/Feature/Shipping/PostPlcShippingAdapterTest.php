@@ -10,10 +10,14 @@ use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterEncoding;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterLanguages;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\ShipmentValidationException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Shipping\PostPlcShippingAdapter;
 use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\RecordingSoapClientFactory;
+use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\ScriptedSoapClient;
+use AlexanderPoellmann\LaravelPostPlc\Transport\SoapPlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\ValueObjects\ProductCode;
 use AlexanderPoellmann\Shipping\Contracts\CancelsShipments;
 use AlexanderPoellmann\Shipping\Contracts\Carrier;
@@ -268,17 +272,57 @@ it('reports PLC errors before attempting label decoding', function (): void {
     } catch (PlcRequestException $exception) {
         expect($exception->method)->toBe(ServiceMethods::ImportShipment)
             ->and($exception->errorCode)->toBe('10055')
-            ->and($exception->errorMessage)->toBe('Product unavailable');
+            ->and($exception->errorMessage)->toBe('Product unavailable')
+            ->and($exception->response)->not->toBeNull()
+            ->and($exception->response?->result['errorCode'])->toBe('10055');
     }
     expect($transport->calls)->toHaveCount(1);
 });
 
-it('rejects invalid or empty decoded PDF data as a PLC error', function (string $data): void {
-    $transport = new FakePlcTransport(['pdfData' => $data]);
+it('keeps the response when the created shipment has invalid or empty PDF data', function (string $data): void {
+    $transport = new FakePlcTransport([
+        'ImportShipmentResult' => ['ColloRow' => [
+            'ColloCodeList' => ['ColloCodeRow' => [['Code' => '1000000000000000000061', 'NumberTypeID' => 213]]],
+        ]],
+        'pdfData' => $data,
+    ]);
     $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10');
-    expect(fn () => $adapter->createShipment($this->shipment))->toThrow(PlcRequestException::class, 'invalid_label_data');
+
+    try {
+        $adapter->createShipment($this->shipment);
+        test()->fail('Expected a PlcResponseException.');
+    } catch (PlcResponseException $exception) {
+        expect($exception->trackingCodes)->toBe(['1000000000000000000061'])
+            ->and($exception->response->result['pdfData'])->toBe($data)
+            ->and($exception->getPrevious())->toBeInstanceOf(UnexpectedValueException::class)
+            ->and($exception->getPrevious()?->getMessage())->toBe('PLC returned invalid base64 PDF label data.');
+    }
     expect($transport->calls)->toHaveCount(1);
 })->with(['!not-base64!', " \r\n\t"]);
+
+it('keeps the response when the collo codes of a created shipment cannot be hydrated', function (): void {
+    $transport = new FakePlcTransport([
+        'ImportShipmentResult' => (object) ['ColloRow' => [
+            (object) ['ColloCodeList' => (object) ['ColloCodeRow' => [
+                (object) ['Code' => '1000000000000000000071', 'NumberTypeID' => 213],
+                (object) ['Code' => 'CC000000071AT', 'NumberTypeID' => ['broken']],
+            ]]],
+        ]],
+        'pdfData' => base64_encode('%PDF-placeholder'),
+    ]);
+    $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10');
+
+    try {
+        $adapter->createShipment($this->shipment);
+        test()->fail('Expected a PlcResponseException.');
+    } catch (PlcResponseException $exception) {
+        expect($exception->method)->toBe(ServiceMethods::ImportShipment)
+            ->and($exception->trackingCodes)->toBe(['1000000000000000000071', 'CC000000071AT'])
+            ->and(base64_decode($exception->response->result['pdfData'], true))->toBe('%PDF-placeholder')
+            ->and($exception->getMessage())->not->toContain($exception->response->result['pdfData']);
+    }
+    $transport->assertSentCount(1);
+});
 
 it('recreates the adapter and client when the container scope changes', function (): void {
     $first = app(PostPlcShippingAdapter::class);
@@ -333,11 +377,16 @@ it('rejects customs shipments that need additional native article data', functio
     expect($this->transport->calls)->toBeEmpty();
 });
 
-it('propagates SOAP faults without retrying shipment creation', function (): void {
+it('reports SOAP faults as PlcRequestException without retrying shipment creation', function (): void {
     $fault = new SoapFault('Server', 'PLC unavailable');
-    $transport = Mockery::mock(PlcTransport::class);
-    $transport->shouldReceive('call')->once()->andThrow($fault);
+    $client = new ScriptedSoapClient(static fn (): never => throw $fault);
+    $transport = new SoapPlcTransport(new RecordingSoapClientFactory($client));
     $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10');
 
-    expect(fn () => $adapter->createShipment($this->shipment))->toThrow($fault);
+    expect(fn () => $adapter->createShipment($this->shipment))->toThrow(
+        fn (PlcRequestException $exception) => expect($exception->getPrevious())->toBe($fault)
+            ->and($exception->errorCode)->toBe('Server')
+            ->and($exception->response)->toBeNull(),
+    );
+    expect($client->calls)->toHaveCount(1);
 });

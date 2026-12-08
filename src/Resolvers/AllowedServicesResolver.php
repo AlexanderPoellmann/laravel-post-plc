@@ -74,14 +74,15 @@ final readonly class AllowedServicesResolver
             countryList: $countryList,
         );
 
-        $this->client->request(ServiceMethods::GetAllowedServicesForCountry, $request);
-        $response = $this->client->toArray();
+        $plcResponse = $this->client->request(ServiceMethods::GetAllowedServicesForCountry, $request);
+        $response = $plcResponse->toArray();
 
         if (isset($response['errorCode']) && trim((string) $response['errorCode']) !== '') {
             throw new PlcRequestException(
                 ServiceMethods::GetAllowedServicesForCountry,
                 (string) $response['errorCode'],
                 isset($response['errorMessage']) ? (string) $response['errorMessage'] : null,
+                $plcResponse,
             );
         }
 

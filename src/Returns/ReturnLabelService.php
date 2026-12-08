@@ -10,9 +10,12 @@ use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentRow;
 use AlexanderPoellmann\LaravelPostPlc\Enums\Features;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\ShipmentValidationException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServices;
+use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
 use AlexanderPoellmann\LaravelPostPlc\Validation\ShipmentValidator;
 use InvalidArgumentException;
 
@@ -23,14 +26,27 @@ final readonly class ReturnLabelService
         private ShipmentValidator $validator,
     ) {}
 
+    /**
+     * @throws ShipmentValidationException before contacting Post
+     * @throws PlcRequestException when Post rejects the shipment or the call fails
+     * @throws PlcResponseException when Post created the shipment but its response cannot be read
+     */
     public function createLabel(ShipmentRow $shipment, ?AllowedServices $allowedServices = null): ImportShipmentResult
     {
         $this->assertReturnShipment($shipment, $allowedServices);
-        $this->client->request(ServiceMethods::ImportShipment, $shipment, asRow: true);
+        $response = $this->client->request(ServiceMethods::ImportShipment, $shipment, asRow: true);
+        $result = $this->client->toData(ImportShipmentResult::class);
 
-        return ImportShipmentResult::from($this->client->toArray());
+        $this->assertAccepted($response, $result->errorCode, $result->errorMessage);
+
+        return $result;
     }
 
+    /**
+     * @throws ShipmentValidationException before contacting Post
+     * @throws PlcRequestException when Post rejects the shipment or the call fails
+     * @throws PlcResponseException when Post created the shipment but its response cannot be read
+     */
     public function createQr(ShipmentRow $shipment, ?AllowedServices $allowedServices = null): ImportShipmentAndGenerateBarcodeResult
     {
         $knownProduct = $shipment->knownProduct();
@@ -49,9 +65,19 @@ final readonly class ReturnLabelService
         }
 
         $this->assertValidShipment($shipment, $allowedServices);
-        $this->client->request(ServiceMethods::ImportShipmentAndGenerateBarcode, $shipment, asRow: true);
+        $response = $this->client->request(ServiceMethods::ImportShipmentAndGenerateBarcode, $shipment, asRow: true);
+        $result = $this->client->toData(ImportShipmentAndGenerateBarcodeResult::class);
 
-        return ImportShipmentAndGenerateBarcodeResult::from($this->client->toArray());
+        $this->assertAccepted($response, $result->errorCode, $result->errorMessage);
+
+        return $result;
+    }
+
+    private function assertAccepted(PlcResponse $response, ?string $errorCode, ?string $errorMessage): void
+    {
+        if ($errorCode !== null && $errorCode !== '') {
+            throw new PlcRequestException($response->method, $errorCode, $errorMessage, $response);
+        }
     }
 
     private function assertReturnShipment(ShipmentRow $shipment, ?AllowedServices $allowedServices): void

@@ -9,6 +9,8 @@ All notable changes to `laravel-post-plc` will be documented in this file.
 - Add: Post's WSDL and XSDs are bundled in `resources/wsdl/` and loaded locally; `PLC_WSDL` (`post-plc.soap.wsdl`) selects another copy.
 - **Breaking:** `SoapClient` uses `SOAP_SINGLE_ELEMENT_ARRAYS` (a one-item list is a one-element array), a connection timeout (`PLC_CONNECT_TIMEOUT`, 10 s) and a response timeout (`PLC_TIMEOUT`, 60 s), WSDL caching and optional tracing (`PLC_TRACE`).
 - **Breaking:** a `SoapFault` becomes `PlcRequestException`, with the fault code as `errorCode`, the fault string as `errorMessage` and the fault as the previous exception.
+- **Breaking:** add `PlcResponseException`. When Post has accepted `ImportShipment*` or `CompleteGroupageShipment` but the answer cannot be read, `toObject()`, `toData()`, the shipping adapter (including invalid base64 PDF data, formerly `PlcRequestException`) and `ReturnLabelService` throw it with the complete response and every tracking code found, instead of losing them. `PlcRequestException` has an optional `$response`.
+- **Breaking:** `ReturnLabelService::createLabel()` and `createQr()` throw `PlcRequestException` (with the response) when Post answers with an `errorCode`.
 - Add: `LaravelPostPlc::fake()` and the public `Testing\FakePlcTransport` (`responding()`, `sequence()`, `using()`, `failing()`, `assertSent()`, `assertSentCount()`, `assertNothingSent()`) for application tests.
 
 - Fix: dates are sent as `xs:dateTime` (`2026-12-09T13:00:00`); previously `2026-12-09 13:00:00` violated the PLC schema.
