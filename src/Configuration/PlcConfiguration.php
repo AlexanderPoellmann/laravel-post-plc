@@ -205,32 +205,23 @@ final readonly class PlcConfiguration
     }
 
     /**
-     * The endpoint under $key, checked where it is read, so that an error names
-     * the key that holds it; null when it is not set.
-     *
-     * @throws InvalidPlcConfiguration when the value is not a scalar or not a valid service address
-     */
-    private static function configuredEndpoint(string $environment, string $key, mixed $value): ?string
-    {
-        $endpoint = ConfigValue::string($key, $value);
-
-        if ($endpoint !== null) {
-            self::assertServiceAddress($environment, $endpoint, $key);
-        }
-
-        return $endpoint;
-    }
-
-    /**
      * The endpoint under $key; null when it is not set or blank, so that the
      * next setting applies: the top-level endpoint for a profile, Post's
-     * service address for the top level.
+     * service address for the top level. It is checked where it is read, so
+     * that an error names the key that holds it.
      *
      * @throws InvalidPlcConfiguration when the value is not a scalar or not a valid service address
      */
     private static function optionalEndpoint(string $environment, string $key, mixed $value): ?string
     {
-        return ConfigValue::isBlank($value) ? null : self::configuredEndpoint($environment, $key, $value);
+        if (ConfigValue::isBlank($value)) {
+            return null;
+        }
+
+        $endpoint = (string) ConfigValue::string($key, $value);
+        self::assertServiceAddress($environment, $endpoint, $key);
+
+        return $endpoint;
     }
 
     /** The key an endpoint of a directly constructed configuration is reported under. */
@@ -280,7 +271,7 @@ final readonly class PlcConfiguration
     private static function assertIdentifier(?string $identifier, ?string $profile): void
     {
         if ($identifier !== null && mb_strlen($identifier) > self::IDENTIFIER_MAX_LENGTH) {
-            throw InvalidPlcConfiguration::identifierTooLong($profile);
+            throw InvalidPlcConfiguration::identifierTooLong($profile, self::IDENTIFIER_MAX_LENGTH);
         }
     }
 
@@ -290,18 +281,18 @@ final readonly class PlcConfiguration
         $address = trim($endpoint);
 
         if ($address === '') {
-            throw InvalidPlcConfiguration::invalidEndpoint($environment, $endpoint, $example);
+            throw InvalidPlcConfiguration::invalidEndpoint($key, $example);
         }
 
         if (preg_match('/[?&](?:single)?wsdl|[?&]xsd=/i', $address) === 1) {
-            throw InvalidPlcConfiguration::wsdlEndpoint($environment, $endpoint, $example);
+            throw InvalidPlcConfiguration::wsdlEndpoint($key, $example);
         }
 
         $scheme = parse_url($address, PHP_URL_SCHEME);
         $host = parse_url($address, PHP_URL_HOST);
 
         if (! is_string($scheme) || ! in_array(strtolower($scheme), ['http', 'https'], true) || ! is_string($host) || $host === '') {
-            throw InvalidPlcConfiguration::invalidEndpoint($environment, $endpoint, $example);
+            throw InvalidPlcConfiguration::invalidEndpoint($key, $example);
         }
 
         ConfigValue::assertHttps($key, $address);

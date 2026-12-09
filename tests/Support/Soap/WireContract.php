@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap;
 
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloCodeRow;
 use DOMDocument;
 use DOMElement;
+use LogicException;
 
 /**
  * Checks a captured SOAP body against the committed PLC schema and against the
@@ -16,6 +18,49 @@ final class WireContract
     public static function schema(): string
     {
         return CapturingSoapClient::fixtures().'/schema.xsd';
+    }
+
+    /** The first child of the SOAP body of a fixture envelope, in a document of its own. */
+    public static function fixtureBody(string $path): DOMDocument
+    {
+        $envelope = new DOMDocument;
+        $envelope->load(CapturingSoapClient::fixtures().'/'.$path);
+
+        return self::bodyOf($envelope, $path);
+    }
+
+    /** The first child of an envelope's SOAP body, in a document of its own. */
+    public static function bodyOf(DOMDocument $envelope, string $source): DOMDocument
+    {
+        $body = $envelope->getElementsByTagNameNS('http://schemas.xmlsoap.org/soap/envelope/', 'Body')->item(0);
+
+        foreach ($body->childNodes ?? [] as $child) {
+            if ($child instanceof DOMElement) {
+                $document = new DOMDocument;
+                $document->appendChild($document->importNode($child, true));
+
+                return $document;
+            }
+        }
+
+        throw new LogicException("{$source} has an empty SOAP body.");
+    }
+
+    /**
+     * Code, NumberTypeID and OUCarrierThirdPartyID of every tracking code.
+     *
+     * @param  iterable<ColloCodeRow>|null  $codes
+     * @return list<array{0: ?string, 1: int|string|null, 2: ?string}>
+     */
+    public static function codeRows(?iterable $codes): array
+    {
+        $rows = [];
+
+        foreach ($codes ?? [] as $code) {
+            $rows[] = [$code->Code, $code->NumberTypeID, $code->OUCarrierThirdPartyID];
+        }
+
+        return $rows;
     }
 
     /**
@@ -129,7 +174,7 @@ final class WireContract
         }
     }
 
-    /** @param array<array-key, mixed> $value */
+    /** @param  array<array-key, mixed>  $value */
     private static function hasLeaf(array $value): bool
     {
         foreach ($value as $item) {

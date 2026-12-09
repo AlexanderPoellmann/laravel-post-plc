@@ -13,7 +13,7 @@ use Spatie\LaravelData\DataCollection;
 /** Post's answer to GetAllowedServicesForCountry (GetAllowedServicesForCountryResponse). */
 class GetAllowedServicesForCountryResult extends Data
 {
-    /** @param DataCollection<int, CarrierServiceRow>|null $GetAllowedServicesForCountryResult */
+    /** @param  DataCollection<int, CarrierServiceRow>|null  $GetAllowedServicesForCountryResult */
     public function __construct(
         #[WithCast(SoapCollectionCast::class, 'CarrierServiceRow')]
         #[DataCollectionOf(CarrierServiceRow::class)]

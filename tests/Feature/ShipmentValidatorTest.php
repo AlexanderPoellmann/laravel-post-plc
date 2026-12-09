@@ -24,7 +24,7 @@ use AlexanderPoellmann\LaravelPostPlc\Validation\ShipmentValidator;
 use AlexanderPoellmann\LaravelPostPlc\Validation\ValidationResult;
 use AlexanderPoellmann\LaravelPostPlc\ValueObjects\ProductCode;
 
-it('reports a product that GetAllowedServicesForCountry does not return as SN#10056, not SN#10055', function (): void {
+it('reports a product that GetAllowedServicesForCountry does not return (SN#10056)', function (): void {
     $shipment = (new Shipment)->using(PostProductCodes::PaketOesterreich)
         ->to(ShipmentFixtures::address())->get();
 
@@ -152,7 +152,7 @@ it('requires positive weights for PLC products that mandate them', function (): 
     expect(app(ShipmentValidator::class)->validate($shipment)->has('shipment.weight_required'))->toBeTrue();
 });
 
-it('validates customs contacts, article completeness and HS tariff numbers (SN#10074, SN#10075, SN#10079)', function (): void {
+it('validates customs contacts, articles and HS tariff numbers (SN#10074, SN#10075, SN#10079)', function (): void {
     $article = ColloArticleRow::goods(
         description: 'T-Shirt',
         quantity: 1,
@@ -216,11 +216,11 @@ it('reports dates that are not in the PLC date format', function (): void {
         ->using(PostProductCodes::PaketOesterreich)
         ->from(ShipmentFixtures::address('AT'))
         ->to(ShipmentFixtures::address('AT'))
-        ->shippingWindow('tomorrow', '09.12.2026')
+        ->shippingWindow('tomorrow', '31.01.2025')
         ->shipmentDocuments([
-            ['DocumentID' => DocumentTypes::Invoice, 'Quantity' => 1, 'DocumentDate' => '2026-12-09T13:00:00'],
-            ['DocumentID' => DocumentTypes::Invoice, 'Quantity' => 1, 'DocumentDate' => '2026-02-30'],
-            new ShipmentDocumentEntry(DocumentID: DocumentTypes::Invoice, Quantity: 1, DocumentDate: '2026-12-09 13:00:00'),
+            ['DocumentID' => DocumentTypes::Invoice, 'Quantity' => 1, 'DocumentDate' => '2025-01-31T13:00:00'],
+            ['DocumentID' => DocumentTypes::Invoice, 'Quantity' => 1, 'DocumentDate' => '2025-02-30'],
+            new ShipmentDocumentEntry(DocumentID: DocumentTypes::Invoice, Quantity: 1, DocumentDate: '2025-01-31 13:00:00'),
         ])
         ->get();
 
@@ -239,11 +239,11 @@ it('accepts a shipping window in the PLC date format', function (): void {
         ->using(PostProductCodes::PaketOesterreich)
         ->from(ShipmentFixtures::address('AT'))
         ->to(ShipmentFixtures::address('AT'))
-        ->shippingWindow('2026-12-09 08:00', new DateTimeImmutable('2026-12-09 16:00:00', new DateTimeZone('Europe/Vienna')))
+        ->shippingWindow('2025-01-31 08:00', new DateTimeImmutable('2025-01-31 16:00:00', new DateTimeZone('Europe/Vienna')))
         ->get();
 
-    expect($shipment->ShippingDateTimeFrom)->toBe('2026-12-09T08:00:00')
-        ->and($shipment->ShippingDateTimeTo)->toBe('2026-12-09T16:00:00')
+    expect($shipment->ShippingDateTimeFrom)->toBe('2025-01-31T08:00:00')
+        ->and($shipment->ShippingDateTimeTo)->toBe('2025-01-31T16:00:00')
         ->and(app(ShipmentValidator::class)->validate($shipment)->errors())->toBe([]);
 });
 
@@ -252,7 +252,7 @@ it('rejects a shipping window that ends before it starts', function (): void {
         ->using(PostProductCodes::PaketOesterreich)
         ->from(ShipmentFixtures::address('AT'))
         ->to(ShipmentFixtures::address('AT'))
-        ->shippingWindow('2026-12-09T16:00:00', '2026-12-09T08:00:00')
+        ->shippingWindow('2025-01-31T16:00:00', '2025-01-31T08:00:00')
         ->get();
 
     $errors = app(ShipmentValidator::class)->validate($shipment)->errors();
@@ -262,12 +262,12 @@ it('rejects a shipping window that ends before it starts', function (): void {
     ]);
 });
 
-it('still requires a start when the shipping window has an end', function (): void {
+it('requires a start when the shipping window has an end', function (): void {
     $shipment = (new Shipment)
         ->using(PostProductCodes::PaketOesterreich)
         ->from(ShipmentFixtures::address('AT'))
         ->to(ShipmentFixtures::address('AT'))
-        ->shippingWindow(null, '2026-12-09T08:00:00')
+        ->shippingWindow(null, '2025-01-31T08:00:00')
         ->get();
 
     $errors = app(ShipmentValidator::class)->validate($shipment)->errors();
@@ -335,7 +335,7 @@ it('reports a missing ArticleName of a customs article once', function (): void 
     expect($paths)->toBe(['article.required ColloList.0.ColloArticleList.0.ArticleName']);
 });
 
-it('still reports a blank ArticleName of a customs article', function (): void {
+it('reports a blank ArticleName of a customs article', function (): void {
     $shipment = (new Shipment)
         ->using(PostProductCodes::PaketPremiumInternational)
         ->from(ShipmentFixtures::address('AT', true))
@@ -391,7 +391,7 @@ it('accepts dangerous goods in limited quantity without a value', function (): v
         ->and(app(ShipmentValidator::class)->validate($shipment)->isValid())->toBeTrue();
 });
 
-it('accepts the services added to Post\'s mapping file with their values', function (FeatureRow $feature): void {
+it('accepts the services added to the PLC mapping file with their values', function (FeatureRow $feature): void {
     $shipment = (new Shipment)
         ->using(PostProductCodes::PaketOesterreich)
         ->to(ShipmentFixtures::address('AT', true))
@@ -403,7 +403,7 @@ it('accepts the services added to Post\'s mapping file with their values', funct
     'PostPay' => [FeatureRow::make(Features::PostPay, '49.90', 'EUR', 'Muster GmbH', 'Order123456', '2025-01-31')],
     'Direkt Zustellung' => [FeatureRow::make(Features::DirectDelivery, 'LOCKER-0001')],
     'Sonntagszustellung' => [FeatureRow::make(Features::SundayDelivery)],
-    'Anonymisiertes Label' => [FeatureRow::make(Features::AnonymisedLabel)],
+    'Anonymisiertes Label' => [FeatureRow::make(Features::AnonymizedLabel)],
     'Verzollung PDDP im DL' => [FeatureRow::make(Features::CustomsClearancePddp)],
     'Umleitungssperre Poststation' => [FeatureRow::make(Features::PickupStationRedirectionBlock)],
 ]);
@@ -473,7 +473,7 @@ function validateDomestic(
     return app(ShipmentValidator::class)->validate($shipment->get());
 }
 
-it('reports the customs contacts of sender and recipient with Post\'s codes', function (bool $senderContact, bool $recipientContact, array $errors): void {
+it('reports the customs contacts of sender and recipient with the PLC error codes', function (bool $senderContact, bool $recipientContact, array $errors): void {
     $shipment = (new Shipment)
         ->using(PostProductCodes::PaketPremiumInternational)
         ->from(ShipmentFixtures::address('AT', $senderContact))
@@ -518,9 +518,9 @@ it('requires a customs article value greater than zero', function (?float $value
     'SN#10076 missing' => [null, [['10076', 'ColloList.0.ColloArticleList.0.ValueOfGoodsPerUnit']]],
 ]);
 
-it('checks the cash on delivery amount against SN#10038', function (Features $feature, ?string $amount, ?string $currency, array $errors): void {
+it('checks the cash on delivery amount (SN#10038)', function (Features $feature, ?string $amount, ?string $currency, array $errors): void {
     $result = validateDomestic([
-        FeatureRow::make($feature, $amount, $currency, 'AT611904300234573201|BKAUATWW|Example GmbH', 'Order 100'),
+        FeatureRow::make($feature, $amount, $currency, 'AT611904300234573201|TESTATWWXXX|Example GmbH', 'Order 100'),
     ]);
 
     expect(validatorErrors($result))->toBe($errors);
@@ -549,7 +549,7 @@ it('checks the cash on delivery amount against SN#10038', function (Features $fe
     'feature.currency_required invalid currency' => ['100', 'EURO', [['feature.currency_required', 'FeatureList.0.Value2']]],
 ]);
 
-it('checks the value of a value shipment against SN#10039', function (?string $amount, ?string $currency, array $errors): void {
+it('checks the value of a value shipment (SN#10039)', function (?string $amount, ?string $currency, array $errors): void {
     expect(validatorErrors(validateDomestic([FeatureRow::make(Features::ValueShipment, $amount, $currency)])))->toBe($errors);
 })->with([
     'SN#10039 at the limit' => ['10000.00', 'EUR', []],
@@ -632,6 +632,10 @@ it('allows Wertpaket Premium one parcel', function (int $parcels, array $errors)
     );
 
     expect(validatorErrors($result))->toBe($errors);
+
+    if ($errors !== []) {
+        expect($result->errors()[0]->message)->toBe('The number of parcels of Wertpaket Premium (97) may not exceed 1.');
+    }
 })->with([
     'SN#10098 one parcel' => [1, []],
     'SN#10098 two parcels' => [2, [['10098', 'ColloList']]],
@@ -670,8 +674,8 @@ it('requires the recipient\'s phone or email for a preferred branch', function (
 it('requires IBAN, BIC and holder for cash on delivery', function (string $account, array $errors): void {
     expect(validatorErrors(validateDomestic([FeatureRow::make(Features::CashOnDelivery, '100', 'EUR', $account, 'Order 100')])))->toBe($errors);
 })->with([
-    'SN#10037 three parts' => ['AT611904300234573201|BKAUATWW|Example GmbH', []],
-    'SN#10037 two parts' => ['AT611904300234573201|BKAUATWW', [['10037', 'FeatureList.0.Value3']]],
+    'SN#10037 three parts' => ['AT611904300234573201|TESTATWWXXX|Example GmbH', []],
+    'SN#10037 two parts' => ['AT611904300234573201|TESTATWWXXX', [['10037', 'FeatureList.0.Value3']]],
     'SN#10037 empty part' => ['AT611904300234573201||Example GmbH', [['10037', 'FeatureList.0.Value3']]],
 ]);
 

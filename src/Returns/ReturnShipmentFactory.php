@@ -19,12 +19,12 @@ final readonly class ReturnShipmentFactory
     public function __construct(private LaravelPostPlc $client) {}
 
     /** A factory whose rows carry the credentials and identifier of this profile. */
-    public function forProfile(string|PlcConfiguration $profile): static
+    public function forProfile(string|PlcConfiguration $profile): self
     {
         return new self($this->client->forProfile($profile));
     }
 
-    /** @param list<ColloRow|array<string, mixed>> $parcels */
+    /** @param  list<ColloRow|array<string, mixed>>  $parcels */
     public function fromAddresses(
         AddressRow $sender,
         AddressRow $recipient,
@@ -46,7 +46,7 @@ final readonly class ReturnShipmentFactory
         return $shipment->get();
     }
 
-    /** @param list<ColloRow|array<string, mixed>> $parcels */
+    /** @param  list<ColloRow|array<string, mixed>>  $parcels */
     public function fromOutbound(
         ShipmentRow $outbound,
         AddressRow $returnRecipient,

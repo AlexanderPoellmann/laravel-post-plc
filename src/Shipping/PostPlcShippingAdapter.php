@@ -68,7 +68,7 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
      * An adapter that sends with this profile's credentials, to its endpoint.
      * The product, printer settings and validator are kept.
      */
-    public function forProfile(string|PlcConfiguration $profile): static
+    public function forProfile(string|PlcConfiguration $profile): self
     {
         return new self(
             $this->client->forProfile($profile),
@@ -140,16 +140,15 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
 
         if ($result->errorCode !== null && $result->errorCode !== '') {
             // Rejected, or Unknown when the answer also carries tracking codes or documents.
-            throw PlcRequestException::fromErrorAnswer($response, $result->errorCode, $result->errorMessage);
+            throw PlcRequestException::fromErrorResponse($response, $result->errorCode, $result->errorMessage);
         }
 
         // From here on the shipment may exist at Post: nothing may lose the response.
-        return PlcResponseException::guard($response, function () use ($result): ShipmentResult {
+        return PlcResponseException::guard($response, function () use ($response, $result): ShipmentResult {
             $trackingNumbers = $this->trackingNumbers($result);
 
-            // An answer without a tracking code is not a created shipment, but it may stand for one.
             if ($trackingNumbers === []) {
-                throw new UnexpectedValueException('Post answered without a tracking code.');
+                throw PlcResponseException::withoutTrackingCode($response);
             }
 
             return new ShipmentResult($trackingNumbers, $this->labels($result, $trackingNumbers));

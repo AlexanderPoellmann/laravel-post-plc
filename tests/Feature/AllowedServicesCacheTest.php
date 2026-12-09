@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\PlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
@@ -22,7 +21,7 @@ it('caches allowed services per account and country and supports a fresh lookup'
         ],
     ]);
     $client = new LaravelPostPlc(
-        new PlcConfiguration('test', '123', '456', '00000000-0000-0000-0000-00000000000a', false, 'https://plc.invalid', 'https://sandbox.invalid'),
+        testConfiguration(),
         $transport,
     );
     $resolver = new AllowedServicesResolver($client, new Repository(new ArrayStore));
@@ -50,7 +49,7 @@ it('isolates cached capabilities by account and endpoint', function (): void {
     $cache = new Repository(new ArrayStore);
     $transport = new FakePlcTransport(['CarrierServiceRow' => ['ThirdPartyID' => '28', 'Contract' => false]]);
     foreach ([['00000000-0000-0000-0000-0000000000a1', false], ['00000000-0000-0000-0000-0000000000a2', false], ['00000000-0000-0000-0000-0000000000a1', true]] as [$guid, $sandbox]) {
-        $client = new LaravelPostPlc(new PlcConfiguration('test', '1', '2', $guid, $sandbox, 'https://plc.invalid', 'https://sandbox.invalid'), $transport);
+        $client = new LaravelPostPlc(testConfiguration(orgUnitGuid: $guid, sandbox: $sandbox), $transport);
         (new AllowedServicesResolver($client, $cache))->forCountries('AT');
     }
 

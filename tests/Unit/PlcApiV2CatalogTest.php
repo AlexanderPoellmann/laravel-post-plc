@@ -26,7 +26,7 @@ use AlexanderPoellmann\LaravelPostPlc\ValueObjects\ProductCode;
  * @param  class-string<BackedEnum>  $enum
  * @return array<string, string>
  */
-function catalogueOf(string $enum): array
+function catalogOf(string $enum): array
 {
     $cases = [];
 
@@ -37,7 +37,7 @@ function catalogueOf(string $enum): array
     return $cases;
 }
 
-it('has a case for every product in Post\'s mapping file, plus Paket Kompakt and the legacy products', function (): void {
+it('has a case for every product in the PLC mapping file, plus Paket Kompakt and the legacy products', function (): void {
     // Code => case, in the order of Post's product sheet.
     $file = [
         '89' => 'BusinessMailInternational',
@@ -90,7 +90,7 @@ it('has a case for every product in Post\'s mapping file, plus Paket Kompakt and
     }
 });
 
-it('keeps the name Kleinpaket free and the legacy code 12 under KleinpaketLegacy', function (): void {
+it('reserves the name Kleinpaket and lists the legacy code 12 as KleinpaketLegacy', function (): void {
     expect(PostProductCodes::KleinpaketLegacy->value)->toBe(12)
         ->and(PostProductCodes::fromApiValue('12'))->toBe(PostProductCodes::KleinpaketLegacy)
         ->and(defined(PostProductCodes::class.'::Kleinpaket'))->toBeFalse()
@@ -98,7 +98,7 @@ it('keeps the name Kleinpaket free and the legacy code 12 under KleinpaketLegacy
         ->and(PostProductCodes::Kleinpaket2000Plus->value)->toBe(16);
 });
 
-it('has no case for the removed product 66 but still sends it as a raw code', function (): void {
+it('has no case for the removed product 66 and sends it as a raw code', function (): void {
     expect(defined(PostProductCodes::class.'::RetourpaketInternationalStandard'))->toBeFalse()
         ->and(PostProductCodes::tryFrom(66))->toBeNull()
         ->and(PostProductCodes::fromApiValue('66'))->toBeNull()
@@ -106,7 +106,7 @@ it('has no case for the removed product 66 but still sends it as a raw code', fu
         ->and((string) ProductCode::from('66'))->toBe('66');
 });
 
-it('has a case for every additional service in Post\'s mapping file', function (): void {
+it('has a case for every additional service in the PLC mapping file', function (): void {
     // Code => case, in the order of Post's service sheet; 047 is listed there but discontinued.
     $file = [
         '004' => 'Fragile',
@@ -159,15 +159,15 @@ it('has a case for every additional service in Post\'s mapping file', function (
         '202' => 'Eco',
         '204' => 'DirectDelivery',
         '205' => 'SundayDelivery',
-        '206' => 'AnonymisedLabel',
+        '206' => 'AnonymizedLabel',
         '207' => 'CustomsClearancePddp',
         '209' => 'PickupStationRedirectionBlock',
     ];
 
-    expect(catalogueOf(Features::class))->toBe($file);
+    expect(catalogOf(Features::class))->toBe($file);
 });
 
-it('has no case for the discontinued services 020 and 047 but still sends them as raw codes', function (string $code, string $case): void {
+it('has no case for the discontinued services 020 and 047 and sends them as raw codes', function (string $code, string $case): void {
     expect(defined(Features::class.'::'.$case))->toBeFalse()
         ->and(Features::tryFrom($code))->toBeNull()
         ->and(FeatureCode::from($code)->known())->toBeNull()
@@ -177,8 +177,8 @@ it('has no case for the discontinued services 020 and 047 but still sends them a
     'Vertragssendung persönlich' => ['047', 'ContractPersonalDelivery'],
 ]);
 
-it('has a case for every printer language in Post\'s mapping file and none for PDFZPL2', function (): void {
-    expect(catalogueOf(PrinterLanguages::class))->toBe([
+it('has a case for every printer language in the PLC mapping file and none for PDFZPL2', function (): void {
+    expect(catalogOf(PrinterLanguages::class))->toBe([
         'ZPL2' => 'ZPL2',
         'PDF' => 'PDF',
         'JPEG' => 'JPEG',
@@ -188,8 +188,8 @@ it('has a case for every printer language in Post\'s mapping file and none for P
     ])->and(PrinterLanguages::tryFrom('PDFZPL2'))->toBeNull();
 });
 
-it('has a case for every entry of Post\'s lists', function (string $enum, array $file): void {
-    expect(catalogueOf($enum))->toBe($file);
+it('has a case for every entry of the PLC lists', function (string $enum, array $file): void {
+    expect(catalogOf($enum))->toBe($file);
 })->with([
     'label sizes' => [LabelSizes::class, ['100x150' => 'SHORT', '100x200' => 'LONG']],
     'paper layouts' => [PaperLayouts::class, ['2xA5inA4' => 'A5T', 'A5' => 'A5', 'A4' => 'A4', '100x150' => 'SHORT', '100x200' => 'LONG']],
@@ -241,7 +241,7 @@ it('has a case for every entry of Post\'s lists', function (string $enum, array 
 ]);
 
 it('has a case for exactly the operations of the PLC service', function (): void {
-    expect(catalogueOf(ServiceMethods::class))->toBe([
+    expect(catalogOf(ServiceMethods::class))->toBe([
         'ImportShipment' => 'ImportShipment',
         'ImportShipmentAndGenerateBarcode' => 'ImportShipmentAndGenerateBarcode',
         'ImportShipmentReturnImage' => 'ImportShipmentReturnImage',

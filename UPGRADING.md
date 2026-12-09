@@ -47,7 +47,7 @@ In 0.2.x, `PlcRequestException` did not say whether Post carried out the request
 }
 ```
 
-The constructor keeps its first three arguments and has new optional ones after them; the last is `PlcCallOutcome $outcome = PlcCallOutcome::Rejected`, so existing calls with an `errorCode` keep their meaning.
+The constructor keeps its first three arguments and has new optional ones after them; the last is `PlcCallOutcome $outcome = PlcCallOutcome::Unknown`. Existing calls therefore report that PLC may have carried out the request: pass `outcome: PlcCallOutcome::Rejected` where the failure rules that out.
 
 Further changes in the same direction:
 
@@ -55,7 +55,7 @@ Further changes in the same direction:
 - When `SoapClient` cannot decode Post's answer to a shipment-creating operation (a value the schema does not allow, a truncated or non-SOAP body), or the answer is empty, `request()` and `call()` throw `PlcResponseException` (0.2.x let the `SoapFault` of an undecodable answer through). `$exception->response->result` is then `null` and `$exception->response->responseXml` holds the raw answer, even without `PLC_TRACE`.
 - A WCF dispatcher fault (`DeserializationFailed`, `ActionNotSupported` or `InvalidMessage` in the namespace `http://schemas.microsoft.com/net/2005/12/windowscommunicationfoundation/dispatcher`) is raised before the operation runs, so it is `Rejected` and `mayHaveCreatedShipment()` is `false`. The code is matched by namespace and local name, whatever its prefix. `InternalServiceFault` in the same namespace and SOAP `Server` faults are `Unknown`.
 - A SOAP `Client` fault (also `Client.*`) is `Rejected` only for the read-only operations `GetAllowedServicesForCountry` and `GetAvailableTimeWindowsForPickupOrder` (`ServiceMethods::isReadOnly()`), and `Unknown` for every other operation: WCF also gives that code to a fault that the operation itself throws, possibly after it stored data. So a `Client` fault to `ImportPickupOrderBusiness`, `PerformEndOfDay` or `CancelShipments` no longer invites a resend.
-- An empty answer to an operation that creates no shipment throws `PlcRequestException` with `errorCode` `PlcRequestException::EMPTY_ANSWER` (`'EmptyAnswer'`) and the outcome `Unknown` (0.2.x returned it as a response whose `result` was `null`, which looked like a success). For a read-only operation, its message says that the request only reads from Post and can be sent again. `$exception->response` holds the response with the raw answer, even without `PLC_TRACE`. A real answer, even one whose elements are all empty, is never `null`.
+- An empty answer to an operation that creates no shipment throws `PlcRequestException` with `errorCode` `PlcRequestException::EMPTY_RESPONSE` (`'EmptyResponse'`) and the outcome `Unknown` (0.2.x returned it as a response whose `result` was `null`, which looked like a success). For a read-only operation, its message says that the request only reads from Post and can be sent again. `$exception->response` holds the response with the raw answer, even without `PLC_TRACE`. A real answer, even one whose elements are all empty, is never `null`.
 - With `PLC_TRACE=true`, `requestXml` and `responseXml` hold the XML of the failed call; a fault raised before sending carries neither.
 
 ### `PlcResponseException` and `PlcRequestException::$response`
@@ -249,7 +249,7 @@ FeatureRow::limitedQuantityDangerousGoods('1234');
 FeatureRow::limitedQuantityDangerousGoods();
 ```
 
-New cases: `Features::PostPay` (`201`), `DirectDelivery` (`204`), `SundayDelivery` (`205`), `AnonymisedLabel` (`206`), `CustomsClearancePddp` (`207`), `PickupStationRedirectionBlock` (`209`), and `PostProductCodes::PaketKompakt` (`17`). If you `match` over `Features` or `PostProductCodes` without a `default` arm, add them.
+New cases: `Features::PostPay` (`201`), `DirectDelivery` (`204`), `SundayDelivery` (`205`), `AnonymizedLabel` (`206`), `CustomsClearancePddp` (`207`), `PickupStationRedirectionBlock` (`209`), and `PostProductCodes::PaketKompakt` (`17`). If you `match` over `Features` or `PostProductCodes` without a `default` arm, add them.
 
 New properties, added as the last constructor parameters, so positional calls keep working: `FeatureRow::$Value5` (with a fifth value parameter on `FeatureRow::make()`) and `ShipmentDocumentEntry::$Reference3`.
 
@@ -317,17 +317,17 @@ Relaxed:
 
 `toObject()` used to throw `LogicException` for every operation except `ImportShipment*` and `CompleteGroupageShipment`. It now returns a DTO for all 14 operations, named after the XSD response: `ImportAddressResult`, `PerformEndOfDayResult`, `PerformEndOfDaySelectResult`, `CancelShipmentsResult`, `GetAllowedServicesForCountryResult`, `GetAvailableTimeWindowsForPickupOrderResult`, `ImportPickupOrderBusinessResult`, `CancelPickupOrderResult` and `BuildGroupageShipmentResult`. If you caught the `LogicException` to fall back to `toArray()`, you can use the DTO instead.
 
-`toObject()` and `toData()` do not throw on `errorCode`. If you call `ImportShipmentReturnImage`, `ImportShipmentForce` or `CompleteGroupageShipment` and read the answer with `toObject()`, check `errorCode` yourself; `PlcRequestException::fromErrorAnswer($response)` gives the package's classification (see the next section).
+`toObject()` and `toData()` do not throw on `errorCode`. If you call `ImportShipmentReturnImage`, `ImportShipmentForce` or `CompleteGroupageShipment` and read the answer with `toObject()`, check `errorCode` yourself; `PlcRequestException::fromErrorResponse($response)` gives the package's classification (see the next section).
 
-### `PlcRequestException::fromErrorAnswer()` for your own error checks
+### `PlcRequestException::fromErrorResponse()` for your own error checks
 
-`PlcRequestException::fromErrorAnswer(PlcResponse $response)` is new. It builds the exception the adapter throws for an error answer: it reads `errorCode` and `errorMessage` from Post's answer, and its outcome is `Unknown` when the answer also carries tracking codes or shipment documents, otherwise `Rejected`. You can pass the error code and message yourself as the second and third argument; a `null` one is read from the answer. When no `errorCode` is given and the answer has none, it throws `InvalidArgumentException`.
+`PlcRequestException::fromErrorResponse(PlcResponse $response)` is new. It builds the exception the adapter throws for an error answer: it reads `errorCode` and `errorMessage` from Post's answer, and its outcome is `Unknown` when the answer also carries tracking codes or shipment documents, otherwise `Rejected`. You can pass the error code and message yourself as the second and third argument; a `null` one is read from the answer. When no `errorCode` is given and the answer has none, it throws `InvalidArgumentException`.
 
 ```php
 $response = $client->request(ServiceMethods::ImportShipmentForce, $row, asRow: true);
 
 if (filled($client->toObject()->errorCode)) {
-    throw PlcRequestException::fromErrorAnswer($response);
+    throw PlcRequestException::fromErrorResponse($response);
 }
 ```
 

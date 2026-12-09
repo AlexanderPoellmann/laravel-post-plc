@@ -11,8 +11,6 @@ use AlexanderPoellmann\LaravelPostPlc\Support\PlcDateTime;
 
 final class PickupOrderValidator
 {
-    private const string DATETIME_PATTERN = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/D';
-
     /** PickupOrderRow Reference1 and Reference2: Text, 100 characters. */
     private const int REFERENCE_MAX_LENGTH = 100;
 
@@ -24,8 +22,8 @@ final class PickupOrderValidator
 
         $date = $order->PickupDateTimeWindow->Date;
 
-        if (preg_match(self::DATETIME_PATTERN, $date) !== 1 || ! PlcDateTime::isValid($date)) {
-            $result->add('10089', 'PickupDateTimeWindow.Date', 'PickupDateTimeWindow.Date must be a date in the format Y-m-d\\TH:i:s, e.g. 2026-12-09T00:00:00.');
+        if (! PlcDateTime::isWireFormat($date)) {
+            $result->add('10089', 'PickupDateTimeWindow.Date', 'PickupDateTimeWindow.Date must be a date in the format Y-m-d\\TH:i:s, for example 2025-01-31T00:00:00.');
         }
 
         // PickupDateTimeWindowRow is shared with Post's answers, where both may be nil; a request needs them.

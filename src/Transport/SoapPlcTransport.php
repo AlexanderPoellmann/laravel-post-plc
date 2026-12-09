@@ -12,7 +12,7 @@ use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\InvalidPlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
-use DOMDocument;
+use AlexanderPoellmann\LaravelPostPlc\Support\XmlDocument;
 use DOMElement;
 use SoapClient;
 use SoapFault;
@@ -49,7 +49,7 @@ final class SoapPlcTransport implements PlcTransport
     private array $clients = [];
 
     /**
-     * @param  string|null  $wsdl  a local path or URL; null uses the WSDL bundled with the package
+     * @param  ?string  $wsdl  a local path or URL; null uses the WSDL bundled with the package
      * @param  int  $timeout  seconds to wait for Post's response; 0 keeps PHP's default_socket_timeout
      * @param  bool  $trace  whether responses and exceptions carry the request and response XML
      */
@@ -133,13 +133,13 @@ final class SoapPlcTransport implements PlcTransport
         if ($result === null) {
             $body = $client instanceof PlcSoapClient ? $client->rawResponse() : $client->__getLastResponse();
             $response = new PlcResponse($method, $location, null, $requestXml, $body);
-            $cause = new UnexpectedValueException('Post answered with an empty body.');
+            $cause = new UnexpectedValueException('PLC responded with an empty body.');
 
             if ($method->createsShipment()) {
                 throw PlcResponseException::unreadable($response, $cause);
             }
 
-            throw PlcRequestException::emptyAnswer($response, $this->trace ? $body : null, $cause);
+            throw PlcRequestException::emptyResponse($response, $this->trace ? $body : null, $cause);
         }
 
         return new PlcResponse(
@@ -274,17 +274,9 @@ final class SoapPlcTransport implements PlcTransport
      */
     private static function soapFaultCode(string $body): ?array
     {
-        $document = new DOMDocument;
-        $previous = libxml_use_internal_errors(true);
+        $document = XmlDocument::parse($body);
 
-        try {
-            $parsed = $document->loadXML($body, LIBXML_NONET);
-        } finally {
-            libxml_clear_errors();
-            libxml_use_internal_errors($previous);
-        }
-
-        if (! $parsed) {
+        if ($document === null) {
             return null;
         }
 

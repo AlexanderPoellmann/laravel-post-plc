@@ -10,7 +10,7 @@ use AlexanderPoellmann\LaravelPostPlc\ValueObjects\ProductCode;
 
 final readonly class AllowedService
 {
-    /** @param array<string, string|null> $features */
+    /** @param  array<string, ?string>  $features */
     public function __construct(
         public ProductCode $code,
         public ?string $name,
@@ -35,7 +35,7 @@ final readonly class AllowedService
         return array_map(strval(...), array_keys($this->features));
     }
 
-    /** @return array{code: string, name: string|null, contract: bool|null, order: int|null, features: array<string, string|null>} */
+    /** @return array{code: string, name: ?string, contract: ?bool, order: ?int, features: array<string, ?string>} */
     public function toArray(): array
     {
         return [

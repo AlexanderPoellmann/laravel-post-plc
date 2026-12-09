@@ -16,24 +16,22 @@ use AlexanderPoellmann\Shipping\Data\Parcel;
 use AlexanderPoellmann\Shipping\Data\Shipment;
 
 const DEFAULT_ROW_CREDENTIALS = [
-    'ClientID' => '123456',
-    'OrgUnitID' => '654321',
-    'OrgUnitGuid' => '00000000-0000-0000-0000-000000000001',
+    'ClientID' => TEST_CLIENT_ID,
+    'OrgUnitID' => TEST_ORG_UNIT_ID,
+    'OrgUnitGuid' => TEST_ORG_UNIT_GUID,
 ];
 
 const STORE_B_ROW_CREDENTIALS = [
-    'ClientID' => '223456',
-    'OrgUnitID' => '754321',
-    'OrgUnitGuid' => '00000000-0000-0000-0000-000000000002',
+    'ClientID' => STORE_B_CREDENTIALS['client_id'],
+    'OrgUnitID' => STORE_B_CREDENTIALS['org_unit_id'],
+    'OrgUnitGuid' => STORE_B_CREDENTIALS['org_unit_guid'],
 ];
 
 beforeEach(function (): void {
     // The default account sends to production, the profile to the sandbox.
     config()->set('post-plc.sandbox', false);
     config()->set('post-plc.profiles.store-b', [
-        'client_id' => '223456',
-        'org_unit_id' => '754321',
-        'org_unit_guid' => '00000000-0000-0000-0000-000000000002',
+        ...STORE_B_CREDENTIALS,
         'identifier' => 'Store B',
         'sandbox' => true,
     ]);
@@ -52,7 +50,7 @@ function sentCall(FakePlcTransport $fake, int $index): array
     return $fake->calls[$index];
 }
 
-it('sends a shipment of the shipping adapter for a profile to the profile endpoint with the profile credentials', function (): void {
+it('sends a shipment of a profile\'s adapter to the profile endpoint with the profile credentials', function (): void {
     $shipment = new Shipment(
         sender: new Address('Musterabsender GmbH', 'Musterstraße', '1010', 'Wien', 'AT', houseNumber: '1'),
         recipient: new Address('Musterempfänger', 'Musterstraße', '1030', 'Wien', 'AT', houseNumber: '2'),
@@ -72,7 +70,7 @@ it('sends a shipment of the shipping adapter for a profile to the profile endpoi
         ->and(sentCall($this->fake, 1)['payload']['row'])->toMatchArray([...DEFAULT_ROW_CREDENTIALS, 'CustomerProduct' => 'PLC Tests']);
 });
 
-it('asks Post for the allowed services of a profile at the profile endpoint with the profile credentials', function (): void {
+it('requests the allowed services of a profile at the profile endpoint with its credentials', function (): void {
     $default = app(AllowedServicesResolver::class);
 
     $default->forProfile('store-b')->forCountries('DE');
@@ -80,20 +78,20 @@ it('asks Post for the allowed services of a profile at the profile endpoint with
 
     expect(sentCall($this->fake, 0)['location'])->toBe(PlcConfiguration::SANDBOX_ENDPOINT)
         ->and(sentCall($this->fake, 0)['payload'])->toMatchArray([
-            'clientID' => '223456',
-            'orgUnitID' => '754321',
-            'orgUnitGuid' => '00000000-0000-0000-0000-000000000002',
+            'clientID' => STORE_B_CREDENTIALS['client_id'],
+            'orgUnitID' => STORE_B_CREDENTIALS['org_unit_id'],
+            'orgUnitGuid' => STORE_B_CREDENTIALS['org_unit_guid'],
         ])
         ->and(sentCall($this->fake, 1)['location'])->toBe(PlcConfiguration::PRODUCTION_ENDPOINT)
         ->and(sentCall($this->fake, 1)['payload'])->toMatchArray([
-            'clientID' => '123456',
-            'orgUnitID' => '654321',
-            'orgUnitGuid' => '00000000-0000-0000-0000-000000000001',
+            'clientID' => TEST_CLIENT_ID,
+            'orgUnitID' => TEST_ORG_UNIT_ID,
+            'orgUnitGuid' => TEST_ORG_UNIT_GUID,
         ]);
     $this->fake->assertSentCount(2);
 });
 
-it('keeps the cached allowed services of a profile apart from those of the default account', function (): void {
+it('caches the allowed services of a profile apart from those of the default account', function (): void {
     config()->set('post-plc.capabilities.cache.enabled', true);
     $default = app(AllowedServicesResolver::class);
 
@@ -114,11 +112,11 @@ it('builds return rows of a profile with the profile credentials and identifier'
         ShipmentFixtures::address('AT', true),
     );
 
-    expect($row->ClientID)->toBe('223456')
-        ->and($row->OrgUnitID)->toBe('754321')
-        ->and($row->OrgUnitGuid)->toBe('00000000-0000-0000-0000-000000000002')
+    expect($row->ClientID)->toBe(STORE_B_CREDENTIALS['client_id'])
+        ->and($row->OrgUnitID)->toBe(STORE_B_CREDENTIALS['org_unit_id'])
+        ->and($row->OrgUnitGuid)->toBe(STORE_B_CREDENTIALS['org_unit_guid'])
         ->and($row->CustomerProduct)->toBe('Store B')
-        ->and($defaultRow->ClientID)->toBe('123456');
+        ->and($defaultRow->ClientID)->toBe(TEST_CLIENT_ID);
 });
 
 it('sends a return label of a profile to the profile endpoint with the profile credentials', function (): void {
@@ -156,13 +154,12 @@ it('takes the return label row and the endpoint from the same profile', function
 });
 
 it('accepts a PlcConfiguration in forProfile() of every service', function (): void {
-    $configuration = new PlcConfiguration(
+    $configuration = testConfiguration(
         identifier: 'Store C',
         clientId: '323456',
         orgUnitId: '854321',
         orgUnitGuid: '00000000-0000-0000-0000-000000000003',
         sandbox: true,
-        productionEndpoint: PlcConfiguration::PRODUCTION_ENDPOINT,
         sandboxEndpoint: 'https://store-c.example.test/plc',
     );
     $credentials = ['ClientID' => '323456', 'OrgUnitID' => '854321', 'OrgUnitGuid' => '00000000-0000-0000-0000-000000000003'];

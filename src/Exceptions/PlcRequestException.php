@@ -21,19 +21,24 @@ use Throwable;
  */
 final class PlcRequestException extends RuntimeException
 {
-    /** The advice of an Unknown message for an operation that only reads from Post. */
-    private const string READ_ONLY_ADVICE = 'The request only reads from Post and can be sent again.';
-
     /**
      * The errorCode of an empty answer to an operation that creates no
-     * shipment. It is set by the package, not by Post: see emptyAnswer().
+     * shipment. It is set by the package, not by Post: see emptyResponse().
      */
-    public const string EMPTY_ANSWER = 'EmptyAnswer';
+    public const string EMPTY_RESPONSE = 'EmptyResponse';
+
+    /** The advice of an Unknown message for an operation that only reads from Post. */
+    private const string READ_ONLY_ADVICE = 'The request only reads from PLC and can be resent.';
+
+    /** The advice of an Unknown message for an operation that changes state at Post. */
+    private const string LOOK_UP_ADVICE = 'look it up in PLC before resending it.';
+
+    private const string UNKNOWN_ERROR = 'Unknown PLC error';
 
     /**
      * @param  PlcResponse|null  $response  Post's answer, when it answered with an errorCode
-     * @param  string|null  $requestXml  the SOAP request of a failed call, when tracing is enabled
-     * @param  string|null  $responseXml  the SOAP response of a failed call, when tracing is enabled
+     * @param  ?string  $requestXml  the SOAP request of a failed call, when tracing is enabled
+     * @param  ?string  $responseXml  the SOAP response of a failed call, when tracing is enabled
      * @param  PlcCallOutcome  $outcome  NotSent: safe to resend; Rejected: fix and resend; Unknown: look it up in PLC first, unless the operation is read-only
      */
     public function __construct(
@@ -44,10 +49,10 @@ final class PlcRequestException extends RuntimeException
         ?Throwable $previous = null,
         public readonly ?string $requestXml = null,
         public readonly ?string $responseXml = null,
-        public readonly PlcCallOutcome $outcome = PlcCallOutcome::Rejected,
+        public readonly PlcCallOutcome $outcome = PlcCallOutcome::Unknown,
     ) {
         parent::__construct(
-            sprintf('%s failed [%s]: %s', $method->value, $errorCode, $errorMessage ?? 'Unknown PLC error'),
+            sprintf('%s failed [%s]: %s', $method->value, $errorCode, $errorMessage ?? self::UNKNOWN_ERROR),
             0,
             $previous,
         );
@@ -81,20 +86,20 @@ final class PlcRequestException extends RuntimeException
      *
      * @throws InvalidArgumentException when no $errorCode is given and the answer carries none
      */
-    public static function fromErrorAnswer(PlcResponse $response, ?string $errorCode = null, ?string $errorMessage = null): self
+    public static function fromErrorResponse(PlcResponse $response, ?string $errorCode = null, ?string $errorMessage = null): self
     {
-        $errorCode ??= self::answerValue($response, 'errorCode');
-        $errorMessage ??= self::answerValue($response, 'errorMessage');
+        $errorCode ??= self::responseValue($response, 'errorCode');
+        $errorMessage ??= self::responseValue($response, 'errorMessage');
 
         if ($errorCode === null) {
-            throw new InvalidArgumentException(sprintf('The answer to %s carries no errorCode.', $response->method->value));
+            throw new InvalidArgumentException(sprintf('The response to %s carries no errorCode.', $response->method->value));
         }
 
         $trackingCodes = $response->trackingCodes();
         $hasDocuments = self::hasShipmentDocuments($response);
 
         if ($trackingCodes === [] && ! $hasDocuments) {
-            return new self($response->method, $errorCode, $errorMessage, $response);
+            return new self($response->method, $errorCode, $errorMessage, $response, outcome: PlcCallOutcome::Rejected);
         }
 
         $exception = new self($response->method, $errorCode, $errorMessage, $response, outcome: PlcCallOutcome::Unknown);
@@ -106,13 +111,14 @@ final class PlcRequestException extends RuntimeException
 
         // Never include label data here: the message is meant to be logged.
         $exception->message = sprintf(
-            $response->method->isReadOnly()
-                ? '%s returned errorCode %s (%s) together with %s. '.self::READ_ONLY_ADVICE.' $exception->response holds the complete answer.'
-                : '%s returned errorCode %s (%s) together with %s; the shipment may exist. Look it up in PLC before sending it again; $exception->response holds the complete answer.',
+            '%s failed [%s]: %s. The response also carries %s. %s $exception->response holds the complete response.',
             $response->method->value,
             $errorCode,
-            $errorMessage ?? 'no error message',
+            rtrim($errorMessage ?? self::UNKNOWN_ERROR, '.'),
             implode(' and ', $evidence),
+            $response->method->isReadOnly()
+                ? self::READ_ONLY_ADVICE
+                : 'The shipment may exist: '.self::LOOK_UP_ADVICE,
         );
 
         return $exception;
@@ -123,14 +129,14 @@ final class PlcRequestException extends RuntimeException
      * The answer says nothing about what Post did, so the outcome is Unknown.
      * $response carries a null result and the raw answer, even without tracing.
      *
-     * @param  string|null  $responseXml  the raw answer, when tracing is enabled
+     * @param  ?string  $responseXml  the raw answer, when tracing is enabled
      */
-    public static function emptyAnswer(PlcResponse $response, ?string $responseXml = null, ?Throwable $previous = null): self
+    public static function emptyResponse(PlcResponse $response, ?string $responseXml = null, ?Throwable $previous = null): self
     {
         $exception = new self(
             method: $response->method,
-            errorCode: self::EMPTY_ANSWER,
-            errorMessage: 'Post answered with an empty body.',
+            errorCode: self::EMPTY_RESPONSE,
+            errorMessage: 'PLC responded with an empty body.',
             response: $response,
             previous: $previous,
             requestXml: $response->requestXml,
@@ -139,12 +145,12 @@ final class PlcRequestException extends RuntimeException
         );
 
         $exception->message = sprintf(
-            '%s failed [%s]: Post answered with an empty body. %s',
+            '%s failed [%s]: PLC responded with an empty body. %s',
             $response->method->value,
-            self::EMPTY_ANSWER,
+            self::EMPTY_RESPONSE,
             $response->method->isReadOnly()
                 ? self::READ_ONLY_ADVICE
-                : 'Post may have carried out the request: check its state in PLC before sending it again.',
+                : 'PLC may have carried out the request: '.self::LOOK_UP_ADVICE,
         );
 
         return $exception;
@@ -179,7 +185,7 @@ final class PlcRequestException extends RuntimeException
     }
 
     /** A non-empty scalar of the answer's top level, as a string; null when it is missing or cannot be read. */
-    private static function answerValue(PlcResponse $response, string $key): ?string
+    private static function responseValue(PlcResponse $response, string $key): ?string
     {
         try {
             $value = $response->toArray()[$key] ?? null;

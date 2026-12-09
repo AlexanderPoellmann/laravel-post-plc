@@ -8,7 +8,7 @@ use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
 
 function plcResponse(mixed $result, ServiceMethods $method = ServiceMethods::ImportShipment): PlcResponse
 {
-    return new PlcResponse($method, 'https://plc.example.com/ShippingService.svc/secure', $result);
+    return new PlcResponse($method, TEST_LOCATION, $result);
 }
 
 it('finds no tracking codes, without throwing, in responses without collo codes', function (mixed $result): void {
@@ -60,7 +60,7 @@ it('stops at a self-referencing response instead of looping', function (): void 
     expect(plcResponse($node)->trackingCodes())->toBe(['LOOP-0001']);
 });
 
-it('normalises the result with toArray()', function (): void {
+it('normalizes the result with toArray()', function (): void {
     expect(plcResponse((object) ['pdfData' => 'JVBERi0xLjQK', 'errorCode' => null])->toArray())
         ->toBe(['pdfData' => 'JVBERi0xLjQK', 'errorCode' => null])
         ->and(plcResponse(null)->toArray())->toBe(['value' => null]);
@@ -75,7 +75,7 @@ it('names the tracking codes and the recovery path but never label data', functi
 
     $exception = PlcResponseException::unreadable($response, new RuntimeException('JVBERi0xLjQK ^XA^XZ'));
 
-    expect($exception->getMessage())->toBe('Post accepted ImportShipment, but the response could not be read (RuntimeException). The shipment exists; do not retry. Tracking codes: 1000000000000000000001. Use $exception->response to recover the label ($exception->response->result holds the raw response).')
+    expect($exception->getMessage())->toBe('PLC accepted ImportShipment, but the response could not be read (RuntimeException). The shipment exists: do not resend it. Tracking codes: 1000000000000000000001. Use $exception->response to recover the label ($exception->response->result holds the decoded response).')
         ->and($exception->trackingCodes)->toBe(['1000000000000000000001'])
         ->and($exception->response)->toBe($response)
         ->and($exception->method)->toBe(ServiceMethods::ImportShipment);
@@ -107,7 +107,7 @@ it('reads the tracking codes from the response XML when the result has none', fu
         'not XML' => 'Service Unavailable',
     };
 
-    $response = new PlcResponse(ServiceMethods::ImportShipment, 'https://plc.example.com/ShippingService.svc/secure', null, null, $xml);
+    $response = new PlcResponse(ServiceMethods::ImportShipment, TEST_LOCATION, null, null, $xml);
 
     expect($response->trackingCodes())->toBe($expected);
 })->with([
@@ -122,7 +122,7 @@ it('reads the tracking codes from the response XML when the result has none', fu
 it('prefers the tracking codes of the result over the response XML', function (): void {
     $response = new PlcResponse(
         ServiceMethods::ImportShipment,
-        'https://plc.example.com/ShippingService.svc/secure',
+        TEST_LOCATION,
         ['ColloCodeList' => ['ColloCodeRow' => [['Code' => 'FROM-RESULT']]]],
         null,
         '<ColloCodeList><ColloCodeRow><Code>FROM-XML</Code></ColloCodeRow></ColloCodeList>',
@@ -150,60 +150,60 @@ it('visits an object shared across the response only once', function (): void {
     expect(plcResponse($shallow)->trackingCodes())->toBe(['SHARED-0002', 'OTHER-0001']);
 });
 
-it('says that the shipment may exist and points to the raw response XML when the answer could not be decoded', function (): void {
-    $response = new PlcResponse(ServiceMethods::ImportShipment, 'https://plc.example.com/ShippingService.svc/secure', null, null, '<html/>');
+it('points to the raw response XML when the response could not be decoded', function (): void {
+    $response = new PlcResponse(ServiceMethods::ImportShipment, TEST_LOCATION, null, null, '<html/>');
 
     expect(PlcResponseException::unreadable($response, new SoapFault('VersionMismatch', 'Wrong Version'))->getMessage())
-        ->toBe('Post answered ImportShipment, but the answer could not be decoded (SoapFault). The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found. $exception->response->responseXml holds the raw answer, including the label if there is one.');
+        ->toBe('PLC responded to ImportShipment, but the response could not be decoded (SoapFault). The shipment may exist: look it up in PLC before resending it. Tracking codes: none found. $exception->response->responseXml holds the raw response, including the label if there is one.');
 });
 
-it('names the tracking codes found in an answer that could not be decoded, and says when no raw answer was kept', function (): void {
+it('names the tracking codes of an undecodable response and says when no raw response was kept', function (): void {
     $withCodes = new PlcResponse(
         ServiceMethods::CompleteGroupageShipment,
-        'https://plc.example.com/ShippingService.svc/secure',
+        TEST_LOCATION,
         null,
         null,
         '<ColloCodeList><ColloCodeRow><Code>1000000000000000000001</Code></ColloCodeRow></ColloCodeList><labelData>JVBERi0xLjQK',
     );
-    $withoutXml = new PlcResponse(ServiceMethods::ImportShipment, 'https://plc.example.com/ShippingService.svc/secure', null);
+    $withoutXml = new PlcResponse(ServiceMethods::ImportShipment, TEST_LOCATION, null);
 
     expect(PlcResponseException::unreadable($withCodes, new SoapFault('Client', 'looks like we got no XML document'))->getMessage())
-        ->toBe('Post answered CompleteGroupageShipment, but the answer could not be decoded (SoapFault). The shipment may exist: look it up in PLC before sending it again. Tracking codes: 1000000000000000000001. $exception->response->responseXml holds the raw answer, including the label if there is one.')
-        ->and(new PlcResponseException(ServiceMethods::ImportShipment, $withoutXml, [])->getMessage())
-        ->toBe('Post answered ImportShipment, but the answer could not be decoded. The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found. The raw answer was not kept.')
+        ->toBe('PLC responded to CompleteGroupageShipment, but the response could not be decoded (SoapFault). The shipment may exist: look it up in PLC before resending it. Tracking codes: 1000000000000000000001. $exception->response->responseXml holds the raw response, including the label if there is one.')
+        ->and(new PlcResponseException($withoutXml, [])->getMessage())
+        ->toBe('PLC responded to ImportShipment, but the response could not be decoded. The shipment may exist: look it up in PLC before resending it. Tracking codes: none found. The raw response was not kept.')
         ->not->toContain('The shipment exists');
 });
 
-it('says that the shipment may exist when a decoded answer carries no tracking code', function (mixed $result): void {
-    $exception = PlcResponseException::unreadable(plcResponse($result), new UnexpectedValueException('Post answered without a tracking code.'));
+it('says that the shipment may exist when a decoded response carries no tracking code', function (mixed $result): void {
+    $exception = PlcResponseException::withoutTrackingCode(plcResponse($result));
 
     expect($exception->getMessage())
-        ->toBe('Post answered ImportShipment, but the response could not be read (UnexpectedValueException). The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found. $exception->response->result holds the raw response.')
-        ->and($exception->trackingCodes)->toBe([]);
+        ->toBe('PLC responded to ImportShipment without a tracking code. The shipment may exist: look it up in PLC before resending it. $exception->response->result holds the decoded response.')
+        ->and($exception->trackingCodes)->toBe([])
+        ->and($exception->getPrevious())->toBeNull();
 })->with([
     'empty object' => [new stdClass],
     'parcels without codes' => [['ImportShipmentResult' => ['ColloRow' => [['ColloCodeList' => null]]], 'pdfData' => 'JVBERi0xLjQK']],
     'blank errorCode' => [['ImportShipmentResult' => null, 'errorCode' => ' ']],
 ]);
 
-it('names the errorCode of a decoded answer and never calls the shipment certain next to it', function (array|object $result, string $message): void {
+it('names the errorCode of a decoded response and never calls the shipment certain next to it', function (array|object $result, string $message): void {
     $exception = PlcResponseException::unreadable(plcResponse($result), new UnexpectedValueException('Weight 1,2'));
 
     expect($exception->getMessage())->toBe($message)
         ->not->toContain('The shipment exists')
         ->not->toContain('JVBERi0xLjQK');
 })->with([
-    // Post's error answers echo the parcels and carry an error label in pdfData.
     'without tracking codes' => [
         ['ImportShipmentResult' => ['ColloRow' => [['Weight' => '1,2']]], 'errorCode' => 'SN#10035', 'pdfData' => 'JVBERi0xLjQK'],
-        'Post answered ImportShipment, but the response could not be read (UnexpectedValueException). The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found. $exception->response->result holds the raw response. Post answered errorCode SN#10035; check it before using pdfData.',
+        'PLC responded to ImportShipment, but the response could not be read (UnexpectedValueException). The shipment may exist: look it up in PLC before resending it. Tracking codes: none found. $exception->response->result holds the decoded response. The response carries errorCode [SN#10035]: check it before using pdfData.',
     ],
     'with tracking codes' => [
         ['ImportShipmentResult' => ['ColloRow' => [['ColloCodeList' => ['ColloCodeRow' => [['Code' => '1000000000000000000001']]]]]], 'errorCode' => 'SN#10047', 'pdfData' => 'JVBERi0xLjQK'],
-        'Post answered ImportShipment, but the response could not be read (UnexpectedValueException). The shipment may exist: look it up in PLC before sending it again. Tracking codes: 1000000000000000000001. $exception->response->result holds the raw response. Post answered errorCode SN#10047; check it before using pdfData.',
+        'PLC responded to ImportShipment, but the response could not be read (UnexpectedValueException). The shipment may exist: look it up in PLC before resending it. Tracking codes: 1000000000000000000001. $exception->response->result holds the decoded response. The response carries errorCode [SN#10047]: check it before using pdfData.',
     ],
     'an errorCode that is not a code' => [
         (object) ['ImportShipmentResult' => null, 'errorCode' => 'JVBERi0xLjQK JVBERi0xLjQK JVBERi0xLjQK'],
-        'Post answered ImportShipment, but the response could not be read (UnexpectedValueException). The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found. $exception->response->result holds the raw response. Post answered errorCode (not shown); check it before using pdfData.',
+        'PLC responded to ImportShipment, but the response could not be read (UnexpectedValueException). The shipment may exist: look it up in PLC before resending it. Tracking codes: none found. $exception->response->result holds the decoded response. The response carries an errorCode that is not shown here: check it before using pdfData.',
     ],
 ]);

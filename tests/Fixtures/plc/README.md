@@ -17,7 +17,7 @@ Changes made:
 
 - LF line endings in both files.
 - `result.txt`: the base64 `pdfData` (about 195 KB) is replaced by `JVBERi0xLjQK` (`%PDF-1.4` and a newline), which is still valid base64. `zplLabelData` is `nil` in the sample, so there was nothing to truncate. The structure and every other element are unchanged, including the collo codes.
-- `request.txt`: the credentials are replaced by the fictional test credentials: `ClientID` `-1` → `123456`, `OrgUnitID` `1461448` → `654321`, `OrgUnitGuid` `cd96848d-6552-4653-a992-f0f411710fb4` → `00000000-0000-0000-0000-000000000001`. The names and addresses in the sample (`Test Recipient`, `Teststrasse 1`, `test & test`, `Musergasse`) are already placeholders and are unchanged.
+- `request.txt`: the sample's `ClientID`, `OrgUnitID` and `OrgUnitGuid` are replaced by the fictional test credentials `123456`, `654321` and `00000000-0000-0000-0000-000000000001`. The names and addresses in the sample (`Test Recipient`, `Teststrasse 1`, `test & test`, `Musergasse`) are already placeholders and are unchanged.
 
 ## `responses/`: synthetic responses
 

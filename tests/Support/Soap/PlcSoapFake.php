@@ -9,10 +9,6 @@ use AlexanderPoellmann\LaravelPostPlc\Contracts\SoapClientFactory;
 use AlexanderPoellmann\LaravelPostPlc\Transport\DefaultSoapClientFactory;
 use SoapClient;
 
-/**
- * The one place that wires the capturing client into the package's SOAP transport.
- * When the transport changes, only this class has to follow.
- */
 final class PlcSoapFake
 {
     /**
@@ -24,7 +20,7 @@ final class PlcSoapFake
     public static function install(): CapturingSoapClient
     {
         $default = DefaultSoapClientFactory::fromConfig();
-        $client = new CapturingSoapClient($default->options(CapturingSoapClient::UNREACHABLE_LOCATION));
+        $client = new CapturingSoapClient($default->options(null, CapturingSoapClient::UNREACHABLE_LOCATION));
 
         app()->instance(SoapClientFactory::class, new readonly class($default, $client) implements SoapClientFactory
         {
@@ -37,7 +33,7 @@ final class PlcSoapFake
             {
                 $this->client->requestedWsdl = $wsdl;
                 $this->client->requestedLocation = $location;
-                $this->client->requestedOptions = $this->default->options($location, $wsdl);
+                $this->client->requestedOptions = $this->default->options($wsdl, $location);
 
                 return $this->client;
             }

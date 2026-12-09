@@ -7,60 +7,35 @@ use AlexanderPoellmann\LaravelPostPlc\Exceptions\InvalidPlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
 
-/** @return array<string, string> */
-function storeBCredentials(): array
-{
-    return [
-        'client_id' => '223456',
-        'org_unit_id' => '754321',
-        'org_unit_guid' => '00000000-0000-0000-0000-000000000002',
-    ];
-}
-
-/**
- * Assert that building the configuration throws InvalidPlcConfiguration with
- * this message, and that the message does not contain the rejected value.
- */
-function expectInvalidConfiguration(Closure $build, string $message, string $value): void
-{
-    try {
-        $build();
-        test()->fail('Expected an InvalidPlcConfiguration.');
-    } catch (InvalidPlcConfiguration $exception) {
-        expect($exception->getMessage())->toBe($message)
-            ->and($exception->getMessage())->not->toContain($value);
-    }
-}
-
 it('creates independent clients from named PLC profiles', function (): void {
     config()->set('post-plc.profiles.store-b', [
-        ...storeBCredentials(),
+        ...STORE_B_CREDENTIALS,
         'identifier' => 'Store B',
         'sandbox' => true,
     ]);
 
     $base = new LaravelPostPlc(
-        new PlcConfiguration('Base', '100', '101', '00000000-0000-0000-0000-000000000100', false, 'https://plc.invalid', 'https://sandbox.invalid'),
+        testConfiguration(),
         new FakePlcTransport,
     );
     $profile = $base->forProfile('store-b');
 
     expect($profile)->not->toBe($base)
-        ->and($profile->getClientId())->toBe('223456')
-        ->and($profile->getOrgUnitGuid())->toBe('00000000-0000-0000-0000-000000000002')
+        ->and($profile->getClientId())->toBe(STORE_B_CREDENTIALS['client_id'])
+        ->and($profile->getOrgUnitGuid())->toBe(STORE_B_CREDENTIALS['org_unit_guid'])
         ->and($profile->getIdentifier())->toBe('Store B')
         ->and($profile->endpoint())->toBe(config('post-plc.endpoints.sandbox'))
-        ->and($base->getClientId())->toBe('100');
+        ->and($base->getClientId())->toBe(TEST_CLIENT_ID);
 });
 
 it('uses the default named profile and rejects unknown profiles', function (): void {
     config()->set('post-plc.default_profile', 'warehouse');
-    config()->set('post-plc.profiles.warehouse', [...storeBCredentials(), 'sandbox' => false]);
+    config()->set('post-plc.profiles.warehouse', [...STORE_B_CREDENTIALS, 'sandbox' => false]);
 
     $configuration = PlcConfiguration::fromConfig();
 
     expect($configuration->profile)->toBe('warehouse')
-        ->and($configuration->clientId)->toBe('223456')
+        ->and($configuration->clientId)->toBe(STORE_B_CREDENTIALS['client_id'])
         ->and($configuration->sandbox)->toBeFalse()
         ->and(fn () => PlcConfiguration::fromConfig('missing'))->toThrow(
             InvalidPlcConfiguration::class,
@@ -70,7 +45,7 @@ it('uses the default named profile and rejects unknown profiles', function (): v
 
 it('rejects a profile name that contains a dot', function (bool $asDefault): void {
     // Set as a whole array: config()->set('post-plc.profiles.store.b', ...) would nest the keys.
-    config()->set('post-plc.profiles', ['store.b' => storeBCredentials()]);
+    config()->set('post-plc.profiles', ['store.b' => STORE_B_CREDENTIALS]);
 
     if ($asDefault) {
         config()->set('post-plc.default_profile', 'store.b');
@@ -86,7 +61,7 @@ it('rejects a profile name that contains a dot', function (bool $asDefault): voi
 ]);
 
 it('rejects a profile that lacks a credential, and names the credential', function (string $key, mixed $value): void {
-    config()->set('post-plc.profiles.store-b', [...storeBCredentials(), $key => $value]);
+    config()->set('post-plc.profiles.store-b', [...STORE_B_CREDENTIALS, $key => $value]);
 
     expect(fn () => PlcConfiguration::fromConfig('store-b'))->toThrow(
         InvalidPlcConfiguration::class,
@@ -102,7 +77,7 @@ it('rejects a profile that lacks a credential, and names the credential', functi
 ]);
 
 it('names every missing credential of a profile', function (): void {
-    config()->set('post-plc.profiles.store-b', ['client_id' => '223456', 'sandbox' => true]);
+    config()->set('post-plc.profiles.store-b', ['client_id' => STORE_B_CREDENTIALS['client_id'], 'sandbox' => true]);
 
     expect(fn () => PlcConfiguration::fromConfig('store-b'))->toThrow(
         InvalidPlcConfiguration::class,
@@ -112,7 +87,7 @@ it('names every missing credential of a profile', function (): void {
 
 it('does not let a profile inherit the top-level credentials', function (): void {
     // The top level is fully configured (see TestCase), the profile has only its own client ID.
-    config()->set('post-plc.profiles.store-b', ['client_id' => '223456']);
+    config()->set('post-plc.profiles.store-b', ['client_id' => STORE_B_CREDENTIALS['client_id']]);
 
     expect(fn () => PlcConfiguration::fromConfig('store-b'))->toThrow(
         InvalidPlcConfiguration::class,
@@ -123,7 +98,7 @@ it('does not let a profile inherit the top-level credentials', function (): void
 it('does not let a profile inherit the legacy credentials', function (): void {
     config()->set('services.post-plc.org-unit-id', '854321');
     config()->set('services.post-plc.org-unit-guid', '00000000-0000-0000-0000-000000000004');
-    config()->set('post-plc.profiles.store-b', ['client_id' => '223456']);
+    config()->set('post-plc.profiles.store-b', ['client_id' => STORE_B_CREDENTIALS['client_id']]);
 
     expect(fn () => PlcConfiguration::fromConfig('store-b'))->toThrow(
         InvalidPlcConfiguration::class,
@@ -136,7 +111,7 @@ it('lets a profile inherit sandbox, endpoints and identifier from the top level'
     config()->set('post-plc.identifier', 'Shop AT');
     config()->set('post-plc.endpoints.sandbox', 'https://sandbox.example.test/plc');
     config()->set('post-plc.endpoints.production', 'https://production.example.test/plc');
-    config()->set('post-plc.profiles.store-b', storeBCredentials());
+    config()->set('post-plc.profiles.store-b', STORE_B_CREDENTIALS);
 
     $configuration = PlcConfiguration::fromConfig('store-b');
 
@@ -145,7 +120,7 @@ it('lets a profile inherit sandbox, endpoints and identifier from the top level'
         ->and($configuration->sandboxEndpoint)->toBe('https://sandbox.example.test/plc')
         ->and($configuration->productionEndpoint)->toBe('https://production.example.test/plc')
         ->and($configuration->endpoint())->toBe('https://sandbox.example.test/plc')
-        ->and($configuration->clientId)->toBe('223456');
+        ->and($configuration->clientId)->toBe(STORE_B_CREDENTIALS['client_id']);
 });
 
 it('lets a profile inherit the legacy identifier and sandbox setting when the top level has none', function (): void {
@@ -153,7 +128,7 @@ it('lets a profile inherit the legacy identifier and sandbox setting when the to
     config()->set('post-plc.sandbox', null);
     config()->set('services.post-plc.identifier', 'ERP SYS V3.35');
     config()->set('services.post-plc.sandbox', true);
-    config()->set('post-plc.profiles.store-b', storeBCredentials());
+    config()->set('post-plc.profiles.store-b', STORE_B_CREDENTIALS);
 
     $configuration = PlcConfiguration::fromConfig('store-b');
 
@@ -166,7 +141,7 @@ it('lets a profile inherit sandbox and endpoints from the top level when its own
     config()->set('post-plc.endpoints.sandbox', 'https://sandbox.example.test/plc');
     config()->set('post-plc.endpoints.production', 'https://production.example.test/plc');
     config()->set('post-plc.profiles.store-b', [
-        ...storeBCredentials(),
+        ...STORE_B_CREDENTIALS,
         'sandbox' => $blank,
         'endpoints' => ['production' => $blank, 'sandbox' => $blank],
     ]);
@@ -180,7 +155,7 @@ it('lets a profile inherit sandbox and endpoints from the top level when its own
 
 it('does not treat a profile sandbox of "0" or "false" as blank', function (string $value): void {
     config()->set('post-plc.sandbox', true);
-    config()->set('post-plc.profiles.store-b', [...storeBCredentials(), 'sandbox' => $value]);
+    config()->set('post-plc.profiles.store-b', [...STORE_B_CREDENTIALS, 'sandbox' => $value]);
 
     expect(PlcConfiguration::fromConfig('store-b')->sandbox)->toBeFalse();
 })->with(['"0"' => ['0'], '"false"' => ['false']]);
@@ -188,7 +163,7 @@ it('does not treat a profile sandbox of "0" or "false" as blank', function (stri
 it('reads the legacy sandbox setting when the top-level one is blank, as when it is unset', function (string $blank, ?bool $legacy, bool $expected): void {
     config()->set('post-plc.sandbox', $blank);
     config()->set('services.post-plc.sandbox', $legacy);
-    config()->set('post-plc.profiles.store-b', storeBCredentials());
+    config()->set('post-plc.profiles.store-b', STORE_B_CREDENTIALS);
 
     expect(PlcConfiguration::fromConfig()->sandbox)->toBe($expected)
         ->and(PlcConfiguration::fromConfig('store-b')->sandbox)->toBe($expected);
@@ -202,7 +177,7 @@ it('prefers the profile values for sandbox, endpoints and identifier', function 
     config()->set('post-plc.sandbox', true);
     config()->set('post-plc.identifier', 'Shop AT');
     config()->set('post-plc.profiles.store-b', [
-        ...storeBCredentials(),
+        ...STORE_B_CREDENTIALS,
         'identifier' => 'Store B',
         'sandbox' => false,
         'endpoints' => ['production' => 'https://store-b.example.test/plc'],
@@ -215,8 +190,8 @@ it('prefers the profile values for sandbox, endpoints and identifier', function 
         ->and($configuration->endpoint())->toBe('https://store-b.example.test/plc');
 });
 
-it('rejects a malformed numeric ID without showing it', function (string $key, string $value): void {
-    config()->set('post-plc.profiles.store-b', [...storeBCredentials(), $key => $value]);
+it('rejects a malformed numeric ID, naming the key but not the value', function (string $key, string $value): void {
+    config()->set('post-plc.profiles.store-b', [...STORE_B_CREDENTIALS, $key => $value]);
 
     expectInvalidConfiguration(
         static fn () => PlcConfiguration::fromConfig('store-b'),
@@ -237,7 +212,7 @@ it('rejects a malformed numeric ID without showing it', function (string $key, s
     'org_unit_id 99999999999' => ['org_unit_id', '99999999999'],
 ]);
 
-it('rejects a malformed top-level numeric ID without showing it', function (string $key, string $value): void {
+it('rejects a malformed top-level numeric ID, naming the key but not the value', function (string $key, string $value): void {
     config()->set("post-plc.{$key}", $value);
 
     expectInvalidConfiguration(
@@ -257,25 +232,25 @@ it('rejects a malformed top-level numeric ID without showing it', function (stri
 ]);
 
 it('accepts the numeric ID limits', function (string $value): void {
-    config()->set('post-plc.profiles.store-b', [...storeBCredentials(), 'client_id' => $value, 'org_unit_id' => $value]);
+    config()->set('post-plc.profiles.store-b', [...STORE_B_CREDENTIALS, 'client_id' => $value, 'org_unit_id' => $value]);
 
     expect(PlcConfiguration::fromConfig('store-b')->clientId)->toBe($value);
 })->with(['1', '2147483647', '007']);
 
 it('accepts integer credentials from the configuration', function (): void {
-    config()->set('post-plc.profiles.store-b', [...storeBCredentials(), 'client_id' => 223456, 'org_unit_id' => 754321]);
+    config()->set('post-plc.profiles.store-b', [...STORE_B_CREDENTIALS, 'client_id' => 223456, 'org_unit_id' => 754321]);
 
     $configuration = PlcConfiguration::fromConfig('store-b');
 
-    expect($configuration->clientId)->toBe('223456')
-        ->and($configuration->orgUnitId)->toBe('754321');
+    expect($configuration->clientId)->toBe(STORE_B_CREDENTIALS['client_id'])
+        ->and($configuration->orgUnitId)->toBe(STORE_B_CREDENTIALS['org_unit_id']);
 });
 
-it('rejects a GUID with the wrong shape without showing it', function (?string $profile, string $value): void {
+it('rejects a GUID with the wrong shape, naming the key but not the value', function (?string $profile, string $value): void {
     if ($profile === null) {
         config()->set('post-plc.org_unit_guid', $value);
     } else {
-        config()->set("post-plc.profiles.{$profile}", [...storeBCredentials(), 'org_unit_guid' => $value]);
+        config()->set("post-plc.profiles.{$profile}", [...STORE_B_CREDENTIALS, 'org_unit_guid' => $value]);
     }
 
     expectInvalidConfiguration(
@@ -296,25 +271,25 @@ it('rejects a GUID with the wrong shape without showing it', function (?string $
 ]);
 
 it('accepts a GUID in either case', function (string $guid): void {
-    config()->set('post-plc.profiles.store-b', [...storeBCredentials(), 'org_unit_guid' => $guid]);
+    config()->set('post-plc.profiles.store-b', [...STORE_B_CREDENTIALS, 'org_unit_guid' => $guid]);
 
     expect(PlcConfiguration::fromConfig('store-b')->orgUnitGuid)->toBe($guid);
 })->with(['12345678-90ab-cdef-1234-567890abcdef', '12345678-90AB-CDEF-1234-567890ABCDEF']);
 
-it('rejects an identifier of more than 15 characters without showing it', function (?string $profile): void {
+it('rejects an identifier of more than 15 characters, naming the key but not the value', function (?string $profile): void {
     $identifier = 'ERP SYS XXX V3.3';
 
     if ($profile === null) {
         config()->set('post-plc.identifier', $identifier);
     } else {
-        config()->set("post-plc.profiles.{$profile}", [...storeBCredentials(), 'identifier' => $identifier]);
+        config()->set("post-plc.profiles.{$profile}", [...STORE_B_CREDENTIALS, 'identifier' => $identifier]);
     }
 
     expect(mb_strlen($identifier))->toBe(16);
     expectInvalidConfiguration(
         static fn () => PlcConfiguration::fromConfig($profile),
         sprintf(
-            'The PLC identifier of %s is longer than 15 characters. Post sends it as CustomerProduct, which allows at most 15 characters. Shorten it, such as "Shop AT", or leave it unset.',
+            'The PLC identifier of %s is longer than 15 characters. The package sends it as CustomerProduct, which allows at most 15 characters. Shorten it, such as [Shop AT], or leave it unset.',
             $profile === null ? 'the top-level configuration' : "profile [{$profile}]",
         ),
         $identifier,
@@ -328,7 +303,7 @@ it('accepts an identifier of 15 characters, counted as characters, not bytes', f
 });
 
 it('validates a configuration built directly', function (): void {
-    expect(fn () => new PlcConfiguration(null, '12ab', '1', '00000000-0000-0000-0000-000000000001', false, PlcConfiguration::PRODUCTION_ENDPOINT, PlcConfiguration::SANDBOX_ENDPOINT, 'direct'))
+    expect(fn () => testConfiguration(clientId: '12ab', profile: 'direct'))
         ->toThrow(InvalidPlcConfiguration::class, 'The PLC client_id of profile [direct] is not valid.');
 });
 
@@ -346,7 +321,7 @@ it('allows an empty top level, which is not configured', function (): void {
         ->and(app(LaravelPostPlc::class)->isConfigured())->toBeFalse()
         ->and(fn () => app(LaravelPostPlc::class)->assertConfigured())->toThrow(
             InvalidPlcConfiguration::class,
-            'Austrian Post PLC credentials are incomplete. Configure client_id, org_unit_id and org_unit_guid.',
+            'The PLC credentials are incomplete. Configure client_id, org_unit_id and org_unit_guid.',
         );
 });
 

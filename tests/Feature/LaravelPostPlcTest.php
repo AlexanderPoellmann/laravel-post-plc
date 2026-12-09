@@ -4,20 +4,11 @@ declare(strict_types=1);
 
 use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\PlcTransport;
-use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\BuildGroupageShipmentResult;
-use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CancelPickupOrderResult;
-use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CancelShipmentsResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CompleteGroupageShipmentResult;
-use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\GetAllowedServicesForCountryResult;
-use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\GetAvailableTimeWindowsForPickupOrderResult;
-use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportAddressResult;
-use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportPickupOrderBusinessResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentAndGenerateBarcodeResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentForceResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentReturnImageResult;
-use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PerformEndOfDayResult;
-use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PerformEndOfDaySelectResult;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\InvalidPlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
@@ -43,43 +34,15 @@ it('hydrates the response DTO for a successful import', function (ServiceMethods
     'barcode' => [ServiceMethods::ImportShipmentAndGenerateBarcode, ImportShipmentAndGenerateBarcodeResult::class],
 ]);
 
-it('hydrates the …Result DTO of every PLC operation with toObject()', function (ServiceMethods $method, string $dataClass): void {
+it('hydrates the Result DTO of every operation with toObject()', function (ServiceMethods $method): void {
     $client = new LaravelPostPlc(transport: new FakePlcTransport(['errorCode' => null]));
     $client->request($method, []);
 
-    expect($client->toObject())->toBeInstanceOf($dataClass);
-})->with([
-    'ImportShipment' => [ServiceMethods::ImportShipment, ImportShipmentResult::class],
-    'ImportShipmentAndGenerateBarcode' => [ServiceMethods::ImportShipmentAndGenerateBarcode, ImportShipmentAndGenerateBarcodeResult::class],
-    'ImportShipmentReturnImage' => [ServiceMethods::ImportShipmentReturnImage, ImportShipmentReturnImageResult::class],
-    'ImportShipmentForce' => [ServiceMethods::ImportShipmentForce, ImportShipmentForceResult::class],
-    'ImportAddress' => [ServiceMethods::ImportAddress, ImportAddressResult::class],
-    'PerformEndOfDay' => [ServiceMethods::PerformEndOfDay, PerformEndOfDayResult::class],
-    'PerformEndOfDaySelect' => [ServiceMethods::PerformEndOfDaySelect, PerformEndOfDaySelectResult::class],
-    'CancelShipments' => [ServiceMethods::CancelShipments, CancelShipmentsResult::class],
-    'GetAllowedServicesForCountry' => [ServiceMethods::GetAllowedServicesForCountry, GetAllowedServicesForCountryResult::class],
-    'GetAvailableTimeWindowsForPickupOrder' => [ServiceMethods::GetAvailableTimeWindowsForPickupOrder, GetAvailableTimeWindowsForPickupOrderResult::class],
-    'ImportPickupOrderBusiness' => [ServiceMethods::ImportPickupOrderBusiness, ImportPickupOrderBusinessResult::class],
-    'CancelPickupOrder' => [ServiceMethods::CancelPickupOrder, CancelPickupOrderResult::class],
-    'BuildGroupageShipment' => [ServiceMethods::BuildGroupageShipment, BuildGroupageShipmentResult::class],
-    'CompleteGroupageShipment' => [ServiceMethods::CompleteGroupageShipment, CompleteGroupageShipmentResult::class],
-]);
+    expect($client->toObject())->toBeInstanceOf(Data::class)
+        ->and($client->toObject()::class)->toBe('AlexanderPoellmann\\LaravelPostPlc\\DataTransferObjects\\'.$method->value.'Result');
+})->with(operations());
 
-it('maps every operation of the PLC schema in toObject()', function (): void {
-    $operations = ServiceMethods::cases();
-
-    foreach ($operations as $method) {
-        $client = new LaravelPostPlc(transport: new FakePlcTransport([]));
-        $client->request($method, []);
-
-        expect($client->toObject())->toBeInstanceOf(Data::class)
-            ->and($client->toObject()::class)->toBe('AlexanderPoellmann\\LaravelPostPlc\\DataTransferObjects\\'.$method->value.'Result');
-    }
-
-    expect($operations)->toHaveCount(14);
-});
-
-it('returns errorCode answers from toObject() and toData() without throwing', function (ServiceMethods $method, string $dataClass): void {
+it('returns errorCode responses from toObject() and toData() without throwing', function (ServiceMethods $method, string $dataClass): void {
     $client = new LaravelPostPlc(transport: new FakePlcTransport(['errorCode' => 'SN#10035', 'errorMessage' => 'Es wurde kein korrektes Produkt gewählt.', 'pdfData' => 'JVBERi0xLjQK']));
     $client->request($method, []);
 
@@ -109,15 +72,7 @@ it('clears the previous response when a subsequent SOAP call fails', function ()
 
 it('uses the selected endpoint and preserves false and zero in SOAP payloads', function (bool $sandbox, string $endpoint): void {
     $transport = new FakePlcTransport(['ok' => true]);
-    $client = new LaravelPostPlc(new PlcConfiguration(
-        identifier: 'test',
-        clientId: '1',
-        orgUnitId: '2',
-        orgUnitGuid: '00000000-0000-0000-0000-00000000000a',
-        sandbox: $sandbox,
-        productionEndpoint: 'https://production.invalid',
-        sandboxEndpoint: 'https://sandbox.invalid',
-    ), $transport);
+    $client = new LaravelPostPlc(testConfiguration(sandbox: $sandbox), $transport);
 
     $response = $client->request(ServiceMethods::ImportShipment, [
         'CustomDataBit1' => false,
@@ -140,8 +95,8 @@ it('uses the selected endpoint and preserves false and zero in SOAP payloads', f
             ],
         ]);
 })->with([
-    'sandbox' => [true, 'https://sandbox.invalid'],
-    'production' => [false, 'https://production.invalid'],
+    'sandbox' => [true, TEST_SANDBOX_LOCATION],
+    'production' => [false, TEST_LOCATION],
 ]);
 
 /** An ImportShipment response whose second collo code has no NumberTypeID, so ColloCodeRow cannot be created. */
@@ -166,21 +121,18 @@ it('keeps the response of a created shipment when toObject() cannot hydrate it',
     $client = new LaravelPostPlc(transport: new FakePlcTransport(brokenShipmentResponse($method->value)));
     $client->request($method, []);
 
-    try {
-        $client->toObject();
-        test()->fail('Expected a PlcResponseException.');
-    } catch (PlcResponseException $exception) {
-        expect($exception->method)->toBe($method)
-            ->and($exception->trackingCodes)->toBe(['1000000000000000000051', 'CC000000051AT', '1000000000000000000052'])
-            ->and($exception->response)->toBe($client->getResponse())
-            ->and($exception->response->result['pdfData'])->toBe('JVBERi0xLjQK')
-            ->and($exception->response->result['zplLabelData'])->toBe('^XA^FDMuster^FS^XZ')
-            ->and($exception->getPrevious())->not->toBeNull()
-            ->and($exception->getMessage())->toContain('1000000000000000000051, CC000000051AT, 1000000000000000000052')
-            ->and($exception->getMessage())->toContain('$exception->response')
-            ->and($exception->getMessage())->not->toContain('JVBERi0xLjQK')
-            ->and($exception->getMessage())->not->toContain('^XA');
-    }
+    $exception = expectPlcResponseException(fn () => $client->toObject());
+
+    expect($exception->method)->toBe($method)
+        ->and($exception->trackingCodes)->toBe(['1000000000000000000051', 'CC000000051AT', '1000000000000000000052'])
+        ->and($exception->response)->toBe($client->getResponse())
+        ->and($exception->response->result['pdfData'])->toBe('JVBERi0xLjQK')
+        ->and($exception->response->result['zplLabelData'])->toBe('^XA^FDMuster^FS^XZ')
+        ->and($exception->getPrevious())->not->toBeNull()
+        ->and($exception->getMessage())->toContain('1000000000000000000051, CC000000051AT, 1000000000000000000052')
+        ->and($exception->getMessage())->toContain('$exception->response')
+        ->and($exception->getMessage())->not->toContain('JVBERi0xLjQK')
+        ->and($exception->getMessage())->not->toContain('^XA');
 })->with([
     ServiceMethods::ImportShipment,
     ServiceMethods::ImportShipmentAndGenerateBarcode,
@@ -220,7 +172,7 @@ it('guards toArray() and toCollection() for shipment-creating operations only', 
     {
         public function toArray(): array
         {
-            throw new RuntimeException('cannot normalise');
+            throw new RuntimeException('cannot normalize');
         }
     };
     $client = new LaravelPostPlc(transport: new FakePlcTransport($unreadable));
@@ -228,15 +180,15 @@ it('guards toArray() and toCollection() for shipment-creating operations only', 
     $client->request(ServiceMethods::ImportShipment, []);
     expect(fn () => $client->toArray())->toThrow(
         fn (PlcResponseException $exception) => expect($exception->response)->toBe($client->getResponse())
-            ->and($exception->getPrevious()?->getMessage())->toBe('cannot normalise'),
+            ->and($exception->getPrevious()?->getMessage())->toBe('cannot normalize'),
     )
         ->and(fn () => $client->toCollection())->toThrow(PlcResponseException::class);
 
     $client->request(ServiceMethods::CancelShipments, []);
-    expect(fn () => $client->toArray())->toThrow(RuntimeException::class, 'cannot normalise');
+    expect(fn () => $client->toArray())->toThrow(RuntimeException::class, 'cannot normalize');
 });
 
-it('uses Post\'s service address for a blank top-level endpoint, as for an unset one', function (string $blank): void {
+it('uses the PLC service address for a blank top-level endpoint, as for an unset one', function (string $blank): void {
     config()->set('post-plc.endpoints.production', $blank);
     config()->set('post-plc.endpoints.sandbox', $blank);
 
@@ -246,24 +198,34 @@ it('uses Post\'s service address for a blank top-level endpoint, as for an unset
         ->and($configuration->sandboxEndpoint)->toBe('https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure');
 })->with(['empty' => [''], 'blank' => ['   ']]);
 
-it('still rejects an empty endpoint in a configuration built directly', function (): void {
-    expect(fn () => new PlcConfiguration(null, '1', '2', '00000000-0000-0000-0000-00000000000a', false, '', PlcConfiguration::SANDBOX_ENDPOINT))
-        ->toThrow(InvalidPlcConfiguration::class, 'The PLC production endpoint "" is not a service address. post-plc.endpoints.production (PLC_ENDPOINT)');
+it('rejects an empty endpoint in a configuration built directly', function (): void {
+    expectInvalidConfiguration(
+        fn () => testConfiguration(identifier: null, productionEndpoint: ''),
+        'The PLC configuration value post-plc.endpoints.production (PLC_ENDPOINT) must be an https URL with a host, such as https://plc.post.at/Post.Webservice/ShippingService.svc/secure.',
+    );
 });
 
-it('rejects an endpoint that is not a service address when the configuration loads', function (string $key, string $value, string $message): void {
+it('rejects an endpoint that is not a service address, naming the key but not the value', function (string $key, string $value, string $problem): void {
     config()->set($key, $value);
 
-    expect(fn () => PlcConfiguration::fromConfig())->toThrow(InvalidPlcConfiguration::class, $message);
+    $exception = expectThrown(InvalidPlcConfiguration::class, fn () => PlcConfiguration::fromConfig());
+
+    expect($exception->getMessage())->toStartWith(sprintf(
+        'The PLC configuration value %s (%s) %s',
+        $key,
+        $key === 'post-plc.endpoints.sandbox' ? 'PLC_SANDBOX_ENDPOINT' : 'PLC_ENDPOINT',
+        $problem,
+    ))
+        ->and($exception->getMessage())->not->toContain($value);
 })->with([
-    'production WSDL' => ['post-plc.endpoints.production', 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl', '"https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl" is a WSDL address'],
+    'production WSDL' => ['post-plc.endpoints.production', 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl', 'is a WSDL address'],
     'sandbox WSDL' => ['post-plc.endpoints.sandbox', 'https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc?WSDL', 'is a WSDL address'],
     'single WSDL' => ['post-plc.endpoints.production', 'https://plc.post.at/Post.Webservice/ShippingService.svc?singleWsdl', 'is a WSDL address'],
     'WSDL part' => ['post-plc.endpoints.production', 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl=wsdl0', 'is a WSDL address'],
     'XSD' => ['post-plc.endpoints.sandbox', 'https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc?xsd=xsd0', 'is a WSDL address'],
-    'no scheme' => ['post-plc.endpoints.production', 'plc.post.at/Post.Webservice/ShippingService.svc/secure', 'is not a service address'],
-    'other scheme' => ['post-plc.endpoints.production', 'ftp://plc.post.at/Post.Webservice/ShippingService.svc/secure', 'is not a service address'],
-    'no host' => ['post-plc.endpoints.sandbox', 'https:///DataService/Post.Webservice/ShippingService.svc/secure', 'is not a service address'],
+    'no scheme' => ['post-plc.endpoints.production', 'plc-proxy.example.com/ShippingService.svc', 'must be an https URL with a host'],
+    'other scheme' => ['post-plc.endpoints.production', 'ftp://plc-proxy.example.com/ShippingService.svc', 'must be an https URL with a host'],
+    'no host' => ['post-plc.endpoints.sandbox', 'https:///DataService/Post.Webservice/ShippingService.svc/secure', 'must be an https URL with a host'],
 ]);
 
 it('accepts a service address without /secure, for example behind a proxy', function (): void {
@@ -273,20 +235,14 @@ it('accepts a service address without /secure, for example behind a proxy', func
 });
 
 it('requires https for an endpoint, naming the key but not the value', function (string $key, string $value, ?string $profile): void {
-    config()->set('post-plc.profiles.store-b', [
-        'client_id' => '223456',
-        'org_unit_id' => '754321',
-        'org_unit_guid' => '00000000-0000-0000-0000-000000000002',
-    ]);
+    config()->set('post-plc.profiles.store-b', STORE_B_CREDENTIALS);
     config()->set($key, $value);
 
-    try {
-        PlcConfiguration::fromConfig($profile);
-        test()->fail('Expected an InvalidPlcConfiguration.');
-    } catch (InvalidPlcConfiguration $exception) {
-        expect($exception->getMessage())->toBe("The PLC configuration value {$key} must be an https URL. Requests to Post carry credentials and personal data, so plain http is allowed only for localhost, 127.0.0.1 and [::1].")
-            ->and($exception->getMessage())->not->toContain('example.com');
-    }
+    expectInvalidConfiguration(
+        fn () => PlcConfiguration::fromConfig($profile),
+        "The PLC configuration value {$key} must be an https URL. Requests to PLC carry credentials and personal data, so plain http is allowed only for localhost, 127.0.0.1 and [::1].",
+        'example.com',
+    );
 })->with([
     'production' => ['post-plc.endpoints.production', 'http://plc-proxy.example.com/ShippingService.svc', null],
     'sandbox' => ['post-plc.endpoints.sandbox', 'HTTP://plc-proxy.example.com:8080/ShippingService.svc', null],
@@ -311,7 +267,7 @@ it('allows plain http only for a loopback host', function (string $endpoint): vo
 ]);
 
 it('requires https for the endpoints of a configuration built directly', function (): void {
-    expect(fn () => new PlcConfiguration(null, '1', '2', '00000000-0000-0000-0000-00000000000a', false, 'http://plc.example.com/plc', PlcConfiguration::SANDBOX_ENDPOINT, 'direct'))
+    expect(fn () => testConfiguration(identifier: null, productionEndpoint: 'http://plc.example.com/plc', profile: 'direct'))
         ->toThrow(InvalidPlcConfiguration::class, 'The PLC configuration value post-plc.profiles.direct.endpoints.production must be an https URL.');
 });
 
@@ -334,7 +290,6 @@ it('sends a faked request without credentials, and records it', function (Closur
 it('checks the configuration before a real transport is reached', function (): void {
     config()->set('post-plc.client_id', '');
 
-    // The test case's SoapClientFactory throws a LogicException when the transport is used.
     expect(fn () => app(LaravelPostPlc::class)->request(ServiceMethods::PerformEndOfDay, []))
         ->toThrow(InvalidPlcConfiguration::class);
 });
@@ -356,7 +311,7 @@ it('checks the configuration before a custom transport is reached', function (st
 
     expect(fn () => $call(app(LaravelPostPlc::class)))->toThrow(
         InvalidPlcConfiguration::class,
-        'Austrian Post PLC credentials are incomplete. Configure client_id, org_unit_id and org_unit_guid.',
+        'The PLC credentials are incomplete. Configure client_id, org_unit_id and org_unit_guid.',
     )
         ->and($transport->calls)->toBe(0);
 })->with(['client_id', 'org_unit_id', 'org_unit_guid'])->with([
@@ -366,15 +321,14 @@ it('checks the configuration before a custom transport is reached', function (st
 
 it('rejects a profile endpoint that is a WSDL address', function (): void {
     config()->set('post-plc.profiles.store-b', [
-        'client_id' => '223456',
-        'org_unit_id' => '754321',
-        'org_unit_guid' => '00000000-0000-0000-0000-000000000002',
+        ...STORE_B_CREDENTIALS,
         'endpoints' => ['production' => 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl'],
     ]);
 
-    expect(fn () => PlcConfiguration::fromConfig('store-b'))->toThrow(
-        InvalidPlcConfiguration::class,
-        'The PLC production endpoint "https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl" is a WSDL address. post-plc.endpoints.production (PLC_ENDPOINT) and a profile\'s endpoints.production expect the service address, such as https://plc.post.at/Post.Webservice/ShippingService.svc/secure.',
+    expectInvalidConfiguration(
+        fn () => PlcConfiguration::fromConfig('store-b'),
+        'The PLC configuration value post-plc.profiles.store-b.endpoints.production is a WSDL address, but it must be the service address, such as https://plc.post.at/Post.Webservice/ShippingService.svc/secure. The WSDL is bundled with the package; set post-plc.soap.wsdl (PLC_WSDL) only to use another copy.',
+        'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl',
     );
 });
 

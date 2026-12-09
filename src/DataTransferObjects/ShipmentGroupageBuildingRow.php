@@ -14,7 +14,7 @@ use Spatie\LaravelData\Data;
 
 class ShipmentGroupageBuildingRow extends Data
 {
-    /** @param list<string> $ColloIdentCodeList */
+    /** @param  list<string>  $ColloIdentCodeList */
     public function __construct(
         public readonly string $DestinationCountryID,
         #[WithTransformer(ProductCodeTransformer::class)]

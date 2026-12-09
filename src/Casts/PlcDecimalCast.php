@@ -43,7 +43,7 @@ final class PlcDecimalCast implements Cast
             throw new UnexpectedValueException(sprintf(
                 '%s is not an xs:decimal (got %s).',
                 $property->name,
-                is_string($value) ? sprintf('"%s"', $value) : get_debug_type($value),
+                is_string($value) ? sprintf('[%s]', $value) : get_debug_type($value),
             ));
         }
 

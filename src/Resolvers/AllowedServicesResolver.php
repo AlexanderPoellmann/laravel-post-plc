@@ -25,12 +25,12 @@ final readonly class AllowedServicesResolver
      * A resolver that asks Post with this profile's credentials, at its
      * endpoint. Its cache entries are kept apart by the profile's cacheIdentity().
      */
-    public function forProfile(string|PlcConfiguration $profile): static
+    public function forProfile(string|PlcConfiguration $profile): self
     {
         return new self($this->client->forProfile($profile), $this->cache);
     }
 
-    /** @param string|list<string> $countries */
+    /** @param  string|list<string>  $countries */
     public function forCountries(string|array $countries, bool $fresh = false): AllowedServices
     {
         $this->client->assertConfigured();
@@ -65,7 +65,7 @@ final readonly class AllowedServicesResolver
         return $this->forCountries($shipment->OURecipientAddress->countryCode(), $fresh);
     }
 
-    /** @param string|list<string> $countries */
+    /** @param  string|list<string>  $countries */
     public function forget(string|array $countries): bool
     {
         if ($this->cache === null) {
@@ -75,7 +75,7 @@ final readonly class AllowedServicesResolver
         return $this->cache->forget($this->cacheKey($this->normalizeCountries($countries)));
     }
 
-    /** @param list<string> $countryList */
+    /** @param  list<string>  $countryList */
     private function resolve(array $countryList): AllowedServices
     {
         $request = new GetAllowedServicesForCountryRequest(
@@ -89,7 +89,7 @@ final readonly class AllowedServicesResolver
         $response = $plcResponse->toArray();
 
         if (isset($response['errorCode']) && trim((string) $response['errorCode']) !== '') {
-            throw PlcRequestException::fromErrorAnswer($plcResponse);
+            throw PlcRequestException::fromErrorResponse($plcResponse);
         }
 
         return AllowedServices::fromResponse($response);
@@ -143,7 +143,7 @@ final readonly class AllowedServicesResolver
         return ConfigValue::int('post-plc.capabilities.cache.ttl', config('post-plc.capabilities.cache.ttl'), 21600);
     }
 
-    /** @param list<string> $countries */
+    /** @param  list<string>  $countries */
     private function cacheKey(array $countries): string
     {
         sort($countries);

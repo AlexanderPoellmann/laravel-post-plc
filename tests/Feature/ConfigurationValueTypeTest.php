@@ -74,11 +74,7 @@ function configurationReaders(): array
 }
 
 it('rejects an array or object in a configuration value, naming the key but not the value', function (string $key, Closure $read, mixed $value): void {
-    config()->set('post-plc.profiles.store-b', [
-        'client_id' => '223456',
-        'org_unit_id' => '754321',
-        'org_unit_guid' => '00000000-0000-0000-0000-000000000002',
-    ]);
+    config()->set('post-plc.profiles.store-b', STORE_B_CREDENTIALS);
 
     if (str_starts_with($key, 'services.')) {
         // The legacy keys are read only when the top-level keys are unset.
@@ -88,21 +84,16 @@ it('rejects an array or object in a configuration value, naming the key but not 
 
     config()->set($key, $value);
 
-    try {
-        $read();
-        test()->fail("Expected an InvalidPlcConfiguration for {$key}.");
-    } catch (InvalidPlcConfiguration $exception) {
-        expect($exception->getMessage())->toStartWith("The PLC configuration value {$key} must be ")
-            ->and($exception->getMessage())->toEndWith(sprintf(', but it is of type %s.', get_debug_type($value)))
-            ->and($exception->getMessage())->not->toContain(SECRET_CONFIG_VALUE);
-    }
+    $exception = expectThrown(InvalidPlcConfiguration::class, $read);
+
+    expect($exception->getMessage())->toStartWith("The PLC configuration value {$key} must be ")
+        ->and($exception->getMessage())->toEndWith(sprintf(', but it is of type %s.', get_debug_type($value)))
+        ->and($exception->getMessage())->not->toContain(SECRET_CONFIG_VALUE);
 })->with(configurationReaders())->with(nonScalarConfigValues());
 
 it('rejects a profile whose endpoints are not an array', function (): void {
     config()->set('post-plc.profiles.store-b', [
-        'client_id' => '223456',
-        'org_unit_id' => '754321',
-        'org_unit_guid' => '00000000-0000-0000-0000-000000000002',
+        ...STORE_B_CREDENTIALS,
         'endpoints' => 'https://store-b.example.test/plc',
     ]);
 
@@ -134,11 +125,7 @@ function strictConfigurationReaders(): array
 }
 
 it('rejects a value that does not parse as its kind, naming the key and the kind but not the value', function (string $key, string $expected, Closure $read, mixed $value): void {
-    config()->set('post-plc.profiles.store-b', [
-        'client_id' => '223456',
-        'org_unit_id' => '754321',
-        'org_unit_guid' => '00000000-0000-0000-0000-000000000002',
-    ]);
+    config()->set('post-plc.profiles.store-b', STORE_B_CREDENTIALS);
 
     if (str_starts_with($key, 'services.')) {
         config()->set('post-plc.sandbox', null);
@@ -150,13 +137,10 @@ it('rejects a value that does not parse as its kind, naming the key and the kind
 
     config()->set($key, $value);
 
-    try {
-        $read();
-        test()->fail("Expected an InvalidPlcConfiguration for {$key}.");
-    } catch (InvalidPlcConfiguration $exception) {
-        expect($exception->getMessage())->toStartWith("The PLC configuration value {$key} must be {$expected}, but its value cannot be read as such.")
-            ->and($exception->getMessage())->not->toContain('secret');
-    }
+    $exception = expectThrown(InvalidPlcConfiguration::class, $read);
+
+    expect($exception->getMessage())->toStartWith("The PLC configuration value {$key} must be {$expected}, but its value cannot be read as such.")
+        ->and($exception->getMessage())->not->toContain('secret');
 })->with(strictConfigurationReaders())->with([
     'a word' => ['secret-value'],
     'a number with a unit' => ['30secret'],
@@ -203,6 +187,12 @@ it('uses the default for a blank number or boolean, as for an unset one', functi
         ->and((fn (): int => $this->cacheTtl())->call($resolver))->toBe(21600);
 })->with(['empty' => [''], 'spaces' => ['   '], 'tab and newline' => ["\t\n"]]);
 
+it('uses no fallback product for a blank fallback_product, as for an unset one', function (string $blank): void {
+    config()->set('post-plc.capabilities.policy.fallback_product', $blank);
+
+    expect((fn (): ?string => $this->fallbackProduct)->call(ServicePolicy::fromConfig()))->toBeNull();
+})->with(['empty' => [''], 'spaces' => ['   '], 'tab and newline' => ["\t\n"]]);
+
 it('does not treat "0" and "false" as blank', function (): void {
     config()->set('post-plc.capabilities.cache.enabled', 'false');
     config()->set('post-plc.capabilities.cache.ttl', '0');
@@ -237,7 +227,7 @@ it('reads only plain whole numbers', function (mixed $value, ?int $expected): vo
     '"6e1"' => ['6e1', null],
 ]);
 
-it('refuses a timeout below one second', function (string $key, Closure $read, mixed $value): void {
+it('rejects a timeout below one second', function (string $key, Closure $read, mixed $value): void {
     config()->set($key, $value);
 
     expect($read)->toThrow(InvalidPlcConfiguration::class, "The PLC configuration value {$key} must be a whole number of at least 1, but its value cannot be read as such.");
@@ -259,7 +249,7 @@ it('uses the default for a null value', function (): void {
         ->and((fn (): int => $this->connectTimeout)->call(DefaultSoapClientFactory::fromConfig()))->toBe(10);
 });
 
-it('still casts scalar configuration values as before', function (): void {
+it('casts scalar configuration values to the type each setting expects', function (): void {
     config()->set('post-plc.client_id', 223456);
     config()->set('post-plc.sandbox', 1);
     config()->set('post-plc.soap.timeout', '30');

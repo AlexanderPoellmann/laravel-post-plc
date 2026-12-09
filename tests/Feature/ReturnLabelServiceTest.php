@@ -11,7 +11,6 @@ use AlexanderPoellmann\LaravelPostPlc\Enums\PlcCallOutcome;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
-use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\ShipmentValidationException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnLabelService;
@@ -24,16 +23,16 @@ use AlexanderPoellmann\LaravelPostPlc\Transport\SoapPlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Validation\ShipmentValidator;
 
 /**
- * The parcels of an accepted answer to $method, with one tracking code.
+ * The parcels of an accepted response to $method, with one tracking code.
  *
- * @param  array<string, mixed>  $answer
+ * @param  array<string, mixed>  $response
  * @return array<string, mixed>
  */
-function acceptedReturn(ServiceMethods $method, array $answer = []): array
+function acceptedReturn(ServiceMethods $method, array $response = []): array
 {
     return [
         $method->value.'Result' => ['ColloRow' => [['ColloCodeList' => ['ColloCodeRow' => [['Code' => '1000000000000000000091', 'NumberTypeID' => 213]]]]]],
-        ...$answer,
+        ...$response,
     ];
 }
 
@@ -44,7 +43,7 @@ it('creates a QR return through ImportShipmentAndGenerateBarcode', function (): 
         'code128' => 'base64-code128',
     ]);
     $client = new LaravelPostPlc(
-        new PlcConfiguration('test', '1', '2', '00000000-0000-0000-0000-00000000000a', false, 'https://plc.invalid', 'https://sandbox.invalid'),
+        testConfiguration(),
         $transport,
     );
     $shipment = (new ReturnShipmentFactory($client))->fromAddresses(
@@ -62,7 +61,7 @@ it('creates a QR return through ImportShipmentAndGenerateBarcode', function (): 
 it('rejects QR generation for a known international return product', function (): void {
     $transport = new FakePlcTransport;
     $client = new LaravelPostPlc(
-        new PlcConfiguration('test', '1', '2', '00000000-0000-0000-0000-00000000000a', false, 'https://plc.invalid', 'https://sandbox.invalid'),
+        testConfiguration(),
         $transport,
     );
     $shipment = (new ReturnShipmentFactory($client))->fromAddresses(
@@ -72,7 +71,7 @@ it('rejects QR generation for a known international return product', function ()
     );
 
     expect(fn () => (new ReturnLabelService($client, app(ShipmentValidator::class)))->createQr($shipment))
-        ->toThrow(InvalidArgumentException::class, 'QR-code generation');
+        ->toThrow(InvalidArgumentException::class, 'The PLC mapping file lists QR-code generation only for Retourpaket (28) and for Business Paketmarke (179). Use createLabel() for other known return products.');
     expect($transport->calls)->toBe([]);
 });
 
@@ -150,51 +149,42 @@ it('keeps the response when the collo codes of a return cannot be hydrated', fun
         'qrCode' => 'iVBORw0KGgo=',
     ]);
 
-    try {
-        createReturn($operation, $transport);
-        test()->fail('Expected a PlcResponseException.');
-    } catch (PlcResponseException $exception) {
-        expect($exception->method)->toBe($method)
-            ->and($exception->trackingCodes)->toBe(['1000000000000000000081', 'CC000000081AT'])
-            ->and($exception->response->result['pdfData'])->toBe('JVBERi0xLjQK')
-            ->and($exception->response->result['qrCode'])->toBe('iVBORw0KGgo=');
-    }
+    $exception = expectPlcResponseException(fn () => createReturn($operation, $transport));
+
+    expect($exception->method)->toBe($method)
+        ->and($exception->trackingCodes)->toBe(['1000000000000000000081', 'CC000000081AT'])
+        ->and($exception->response->result['pdfData'])->toBe('JVBERi0xLjQK')
+        ->and($exception->response->result['qrCode'])->toBe('iVBORw0KGgo=');
     $transport->assertSentCount(1);
 })->with('return operations');
 
-it('reports a return answered without a tracking code as a shipment that may exist', function (string $operation, ServiceMethods $method, bool $withParcels): void {
-    $answer = $withParcels
+it('reports a return response without a tracking code as a shipment that may exist', function (string $operation, ServiceMethods $method, bool $withParcels): void {
+    $response = $withParcels
         ? [$method->value.'Result' => ['ColloRow' => [['ColloCodeList' => null], ['ColloCodeList' => ['ColloCodeRow' => [['Code' => '', 'NumberTypeID' => 213]]]]]], 'pdfData' => 'JVBERi0xLjQK']
         : [];
-    $transport = new FakePlcTransport($answer);
+    $transport = new FakePlcTransport($response);
 
-    try {
-        createReturn($operation, $transport);
-        test()->fail('Expected a PlcResponseException.');
-    } catch (PlcResponseException $exception) {
-        expect($exception->method)->toBe($method)
-            ->and($exception->trackingCodes)->toBe([])
-            ->and($exception->response->result)->toBe($answer)
-            ->and($exception->getPrevious()?->getMessage())->toBe('Post answered without a tracking code.')
-            ->and($exception->getMessage())->toContain('The shipment may exist: look it up in PLC before sending it again.');
-    }
+    $exception = expectPlcResponseException(fn () => createReturn($operation, $transport));
+
+    expect($exception->method)->toBe($method)
+        ->and($exception->trackingCodes)->toBe([])
+        ->and($exception->response->result)->toBe($response)
+        ->and($exception->getPrevious())->toBeNull()
+        ->and($exception->getMessage())->toBe("PLC responded to {$method->value} without a tracking code. The shipment may exist: look it up in PLC before resending it. \$exception->response->result holds the decoded response.");
     $transport->assertSentCount(1);
 })->with('return operations')->with(['empty' => false, 'parcels without codes' => true]);
 
 it('reports a return rejected with an errorCode as PlcRequestException with the response', function (string $operation, ServiceMethods $method): void {
     $transport = new FakePlcTransport(['errorCode' => 'SN#10005', 'errorMessage' => 'Ungültige KundenID']);
 
-    try {
-        createReturn($operation, $transport);
-        test()->fail('Expected a PlcRequestException.');
-    } catch (PlcRequestException $exception) {
-        expect($exception->method)->toBe($method)
-            ->and($exception->errorCode)->toBe('SN#10005')
-            ->and($exception->errorMessage)->toBe('Ungültige KundenID')
-            ->and($exception->response?->result)->toBe(['errorCode' => 'SN#10005', 'errorMessage' => 'Ungültige KundenID'])
-            ->and($exception->outcome)->toBe(PlcCallOutcome::Rejected)
-            ->and($exception->mayHaveCreatedShipment())->toBeFalse();
-    }
+    $exception = expectPlcRequestException(fn () => createReturn($operation, $transport));
+
+    expect($exception->method)->toBe($method)
+        ->and($exception->errorCode)->toBe('SN#10005')
+        ->and($exception->errorMessage)->toBe('Ungültige KundenID')
+        ->and($exception->response?->result)->toBe(['errorCode' => 'SN#10005', 'errorMessage' => 'Ungültige KundenID'])
+        ->and($exception->outcome)->toBe(PlcCallOutcome::Rejected)
+        ->and($exception->mayHaveCreatedShipment())->toBeFalse();
 })->with('return operations');
 
 it('reports a return whose errorCode comes with tracking codes as a shipment that may exist', function (string $operation, ServiceMethods $method): void {
@@ -205,16 +195,13 @@ it('reports a return whose errorCode comes with tracking codes as a shipment tha
         'errorMessage' => 'Es konnte kein korrekter Zustellfrächter ermittelt werden.',
     ];
 
-    try {
-        createReturn($operation, new FakePlcTransport($response));
-        test()->fail('Expected a PlcRequestException.');
-    } catch (PlcRequestException $exception) {
-        expect($exception->method)->toBe($method)
-            ->and($exception->outcome)->toBe(PlcCallOutcome::Unknown)
-            ->and($exception->mayHaveCreatedShipment())->toBeTrue()
-            ->and($exception->response?->result)->toBe($response)
-            ->and($exception->getMessage())->toContain('together with tracking codes 1000000000000000000111; the shipment may exist.');
-    }
+    $exception = expectPlcRequestException(fn () => createReturn($operation, new FakePlcTransport($response)));
+
+    expect($exception->method)->toBe($method)
+        ->and($exception->outcome)->toBe(PlcCallOutcome::Unknown)
+        ->and($exception->mayHaveCreatedShipment())->toBeTrue()
+        ->and($exception->response?->result)->toBe($response)
+        ->and($exception->getMessage())->toContain('The response also carries tracking codes 1000000000000000000111. The shipment may exist: look it up in PLC before resending it.');
 
     unset($response[$method->value.'Result']);
 
@@ -235,10 +222,10 @@ it('reports a SOAP fault of a return as PlcRequestException', function (string $
     );
 })->with('return operations');
 
-it('rejects a return row whose credentials differ from the service\'s profile before sending (shipment.credentials_mismatch)', function (string $operation, ServiceMethods $method, string $field, PlcConfiguration $rowConfiguration): void {
+it('rejects a return row with another profile\'s credentials (shipment.credentials_mismatch)', function (string $operation, ServiceMethods $method, string $field, PlcConfiguration $rowConfiguration): void {
     $transport = new FakePlcTransport;
     $client = new LaravelPostPlc(
-        new PlcConfiguration('test', '111001', '111002', '00000000-0000-0000-0000-000000111003', false, 'https://plc.invalid', 'https://sandbox.invalid'),
+        testConfiguration(),
         $transport,
     );
     $shipment = (new ReturnShipmentFactory(new LaravelPostPlc($rowConfiguration, $transport)))->fromAddresses(
@@ -246,33 +233,30 @@ it('rejects a return row whose credentials differ from the service\'s profile be
         ShipmentFixtures::address('AT', true),
     );
 
-    try {
-        (new ReturnLabelService($client, app(ShipmentValidator::class)))->{$operation}($shipment);
-        test()->fail('Expected a ShipmentValidationException.');
-    } catch (ShipmentValidationException $exception) {
-        expect(array_map(fn ($error) => [$error->code, $error->path], $exception->result->errors()))
-            ->toBe([['shipment.credentials_mismatch', $field]]);
+    $exception = expectThrown(ShipmentValidationException::class, fn () => (new ReturnLabelService($client, app(ShipmentValidator::class)))->{$operation}($shipment));
 
-        foreach (['111001', '111002', '111003', '777001', '777002', '777003'] as $credential) {
-            expect($exception->getMessage())->not->toContain($credential);
-        }
+    expect(array_map(fn ($error) => [$error->code, $error->path], $exception->result->errors()))
+        ->toBe([['shipment.credentials_mismatch', $field]]);
+
+    foreach ([TEST_CLIENT_ID, TEST_ORG_UNIT_ID, TEST_ORG_UNIT_GUID, '777001', '777002', '777003'] as $credential) {
+        expect($exception->getMessage())->not->toContain($credential);
     }
 
     $transport->assertNothingSent();
 })->with('return operations')->with([
-    'ClientID' => ['ClientID', new PlcConfiguration('test', '777001', '111002', '00000000-0000-0000-0000-000000111003', false, 'https://plc.invalid', 'https://sandbox.invalid')],
-    'OrgUnitID' => ['OrgUnitID', new PlcConfiguration('test', '111001', '777002', '00000000-0000-0000-0000-000000111003', false, 'https://plc.invalid', 'https://sandbox.invalid')],
-    'OrgUnitGuid' => ['OrgUnitGuid', new PlcConfiguration('test', '111001', '111002', '00000000-0000-0000-0000-000000777003', false, 'https://plc.invalid', 'https://sandbox.invalid')],
+    'ClientID' => ['ClientID', testConfiguration(clientId: '777001')],
+    'OrgUnitID' => ['OrgUnitID', testConfiguration(orgUnitId: '777002')],
+    'OrgUnitGuid' => ['OrgUnitGuid', testConfiguration(orgUnitGuid: '00000000-0000-0000-0000-000000777003')],
 ]);
 
-it('sends a return row with the service\'s credentials, the GUID in any case (shipment.credentials_mismatch)', function (string $operation, ServiceMethods $method): void {
+it('sends a return row with the same credentials, the GUID in any case (shipment.credentials_mismatch)', function (string $operation, ServiceMethods $method): void {
     $transport = new FakePlcTransport(acceptedReturn($method));
     $client = new LaravelPostPlc(
-        new PlcConfiguration('test', '111001', '111002', '00000000-0000-0000-0000-00000011100a', false, 'https://plc.invalid', 'https://sandbox.invalid'),
+        testConfiguration(orgUnitGuid: '00000000-0000-0000-0000-00000000000a'),
         $transport,
     );
     $shipment = (new ReturnShipmentFactory(new LaravelPostPlc(
-        new PlcConfiguration('test', '111001', '111002', '00000000-0000-0000-0000-00000011100A', false, 'https://plc.invalid', 'https://sandbox.invalid'),
+        testConfiguration(orgUnitGuid: '00000000-0000-0000-0000-00000000000A'),
         $transport,
     )))->fromAddresses(ShipmentFixtures::address('AT', true), ShipmentFixtures::address('AT', true));
 

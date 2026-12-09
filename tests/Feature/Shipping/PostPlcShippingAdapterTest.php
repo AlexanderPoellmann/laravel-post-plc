@@ -54,7 +54,7 @@ it('implements only the shared capabilities exposed cleanly by PLC', function ()
         ->and($adapter->carrier())->toBe('post-plc');
 });
 
-it('translates a neutral shipment into PLC DTOs, converts the shipping date to Austrian local time and normalizes tracking and PDF label data', function (): void {
+it('translates a neutral shipment into PLC DTOs with a local shipping date, tracking and PDF data', function (): void {
     $transport = new FakePlcTransport([
         'ImportShipmentResult' => [
             'ColloRow' => [
@@ -142,13 +142,10 @@ it('validates PLC requirements before contacting the transport', function (strin
 it('requires a reference of at most 50 characters before contacting the transport', function (?string $reference, string $code): void {
     $shipment = new Shipment($this->shipment->sender, $this->shipment->recipient, [new Parcel(1000)], $reference);
 
-    try {
-        app(PostPlcShippingAdapter::class)->forProduct('10')->createShipment($shipment);
-        test()->fail('Expected a ShipmentValidationException.');
-    } catch (ShipmentValidationException $exception) {
-        expect(array_map(static fn ($error): array => [$error->code, $error->path], $exception->result->errors()))
-            ->toBe([[$code, 'reference']]);
-    }
+    $exception = expectThrown(ShipmentValidationException::class, fn () => app(PostPlcShippingAdapter::class)->forProduct('10')->createShipment($shipment));
+
+    expect(array_map(static fn ($error): array => [$error->code, $error->path], $exception->result->errors()))
+        ->toBe([[$code, 'reference']]);
 
     $this->transport->assertNothingSent();
 })->with([
@@ -208,7 +205,7 @@ it('copies all shared address fields and rounds dimensions up to whole centimete
         ->and($row)->not->toHaveKeys(['OUShipperReference2', 'ShippingDateTimeFrom']);
 });
 
-it('keeps product and printer configuration immutable', function (): void {
+it('returns a new adapter for another product or printer configuration', function (): void {
     $base = app(PostPlcShippingAdapter::class);
     $product = $base->forProduct('10');
     $printer = $product->withPrinter(PrinterLanguages::ZPL2, LabelSizes::SHORT, PaperLayouts::SHORT, PrinterEncoding::WINDOWS);
@@ -273,8 +270,7 @@ it('returns the first usable tracking code per parcel in response order', functi
         ->and($result->labels)->toBeEmpty();
 });
 
-it('returns Post\'s parcel number as the tracking number and the other codes of the parcel as aliases', function (string $call, string $product, string $country, array $grams, array $expected): void {
-    // Post's real answers: product 45 to DE lists the partner's 122201 code before Post's 213 code.
+it('returns the 213 code as the tracking number and the other codes of the parcel as aliases', function (string $call, string $product, string $country, array $grams, array $expected): void {
     PlcSoapFake::install()->respondWithFixture("sandbox/{$call}.response.xml");
 
     $recipient = $country === 'DE'
@@ -339,22 +335,19 @@ it('reports PLC errors before attempting label decoding', function (): void {
     $transport = new FakePlcTransport(['errorCode' => '10055', 'errorMessage' => 'Product unavailable', 'pdfData' => '!invalid!']);
     $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10');
 
-    try {
-        $adapter->createShipment($this->shipment);
-        test()->fail('Expected a PLC exception.');
-    } catch (PlcRequestException $exception) {
-        expect($exception->method)->toBe(ServiceMethods::ImportShipment)
-            ->and($exception->errorCode)->toBe('10055')
-            ->and($exception->errorMessage)->toBe('Product unavailable')
-            ->and($exception->response)->not->toBeNull()
-            ->and($exception->response?->result['errorCode'])->toBe('10055')
-            ->and($exception->outcome)->toBe(PlcCallOutcome::Rejected)
-            ->and($exception->mayHaveCreatedShipment())->toBeFalse();
-    }
+    $exception = expectPlcRequestException(fn () => $adapter->createShipment($this->shipment));
+
+    expect($exception->method)->toBe(ServiceMethods::ImportShipment)
+        ->and($exception->errorCode)->toBe('10055')
+        ->and($exception->errorMessage)->toBe('Product unavailable')
+        ->and($exception->response)->not->toBeNull()
+        ->and($exception->response?->result['errorCode'])->toBe('10055')
+        ->and($exception->outcome)->toBe(PlcCallOutcome::Rejected)
+        ->and($exception->mayHaveCreatedShipment())->toBeFalse();
     expect($transport->calls)->toHaveCount(1);
 });
 
-it('reports an errorCode that comes with tracking codes or shipment documents as a shipment that may exist', function (array $evidence, string $message): void {
+it('reports an errorCode next to tracking codes or shipment documents as a shipment that may exist', function (array $evidence, string $message): void {
     $transport = new FakePlcTransport([
         ...$evidence,
         'pdfData' => base64_encode('%PDF-placeholder'),
@@ -363,26 +356,23 @@ it('reports an errorCode that comes with tracking codes or shipment documents as
     ]);
     $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10');
 
-    try {
-        $adapter->createShipment($this->shipment);
-        test()->fail('Expected a PlcRequestException.');
-    } catch (PlcRequestException $exception) {
-        expect($exception->outcome)->toBe(PlcCallOutcome::Unknown)
-            ->and($exception->mayHaveCreatedShipment())->toBeTrue()
-            ->and($exception->errorCode)->toBe('SN#10047')
-            ->and($exception->response?->result['pdfData'])->toBe(base64_encode('%PDF-placeholder'))
-            ->and($exception->getMessage())->toBe($message)
-            ->and($exception->getMessage())->not->toContain(base64_encode('%PDF-placeholder'));
-    }
+    $exception = expectPlcRequestException(fn () => $adapter->createShipment($this->shipment));
+
+    expect($exception->outcome)->toBe(PlcCallOutcome::Unknown)
+        ->and($exception->mayHaveCreatedShipment())->toBeTrue()
+        ->and($exception->errorCode)->toBe('SN#10047')
+        ->and($exception->response?->result['pdfData'])->toBe(base64_encode('%PDF-placeholder'))
+        ->and($exception->getMessage())->toBe($message)
+        ->and($exception->getMessage())->not->toContain(base64_encode('%PDF-placeholder'));
     $transport->assertSentCount(1);
 })->with([
     'one ColloCodeRow' => [
         ['ImportShipmentResult' => ['ColloRow' => [['ColloCodeList' => ['ColloCodeRow' => [['Code' => '1000000000000000000101', 'NumberTypeID' => 213]]]]]]],
-        'ImportShipment returned errorCode SN#10047 (Es konnte kein korrekter Zustellfrächter ermittelt werden.) together with tracking codes 1000000000000000000101; the shipment may exist. Look it up in PLC before sending it again; $exception->response holds the complete answer.',
+        'ImportShipment failed [SN#10047]: Es konnte kein korrekter Zustellfrächter ermittelt werden. The response also carries tracking codes 1000000000000000000101. The shipment may exist: look it up in PLC before resending it. $exception->response holds the complete response.',
     ],
     'shipment documents' => [
         ['shipmentDocuments' => 'JVBERi0xLjQK'],
-        'ImportShipment returned errorCode SN#10047 (Es konnte kein korrekter Zustellfrächter ermittelt werden.) together with shipment documents; the shipment may exist. Look it up in PLC before sending it again; $exception->response holds the complete answer.',
+        'ImportShipment failed [SN#10047]: Es konnte kein korrekter Zustellfrächter ermittelt werden. The response also carries shipment documents. The shipment may exist: look it up in PLC before resending it. $exception->response holds the complete response.',
     ],
 ]);
 
@@ -403,29 +393,23 @@ it('reports the same errorCode without tracking codes or shipment documents as r
     );
 });
 
-it('reports an answer without a tracking code as a shipment that may exist', function (array $answer): void {
-    $transport = new FakePlcTransport($answer);
+it('reports a response without a tracking code as a shipment that may exist', function (array $response): void {
+    $transport = new FakePlcTransport($response);
     $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10');
 
-    try {
-        $adapter->createShipment($this->shipment);
-        test()->fail('Expected a PlcResponseException.');
-    } catch (PlcResponseException $exception) {
-        expect($exception->trackingCodes)->toBe([])
-            ->and($exception->response->result)->toBe($answer)
-            ->and($exception->getPrevious())->toBeInstanceOf(UnexpectedValueException::class)
-            ->and($exception->getPrevious()?->getMessage())->toBe('Post answered without a tracking code.')
-            ->and($exception->getMessage())->toBe('Post answered ImportShipment, but the response could not be read (UnexpectedValueException). The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found. $exception->response->result holds the raw response.');
-    }
+    $exception = expectPlcResponseException(fn () => $adapter->createShipment($this->shipment));
+
+    expect($exception->trackingCodes)->toBe([])
+        ->and($exception->response->result)->toBe($response)
+        ->and($exception->getPrevious())->toBeNull()
+        ->and($exception->getMessage())->toBe('PLC responded to ImportShipment without a tracking code. The shipment may exist: look it up in PLC before resending it. $exception->response->result holds the decoded response.');
     $transport->assertSentCount(1);
 })->with([
-    // The fake's default answer.
     'empty' => [[]],
     'parcels without codes' => [['ImportShipmentResult' => ['ColloRow' => [['ColloCodeList' => null], ['ColloCodeList' => ['ColloCodeRow' => [['Code' => ' ', 'NumberTypeID' => 213]]]]]], 'pdfData' => base64_encode('%PDF-placeholder')]],
 ]);
 
-it('names Post\'s errorCode when an error answer cannot be hydrated', function (): void {
-    // Post's error answers echo the parcels and carry an error label in pdfData.
+it('names the errorCode when an error response cannot be hydrated', function (): void {
     $transport = new FakePlcTransport([
         'ImportShipmentResult' => ['ColloRow' => [['Weight' => '1,2']]],
         'errorCode' => 'SN#10035',
@@ -435,7 +419,7 @@ it('names Post\'s errorCode when an error answer cannot be hydrated', function (
 
     expect(fn () => $adapter->createShipment($this->shipment))->toThrow(
         PlcResponseException::class,
-        'Post answered ImportShipment, but the response could not be read (UnexpectedValueException). The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found. $exception->response->result holds the raw response. Post answered errorCode SN#10035; check it before using pdfData.',
+        'PLC responded to ImportShipment, but the response could not be read (UnexpectedValueException). The shipment may exist: look it up in PLC before resending it. Tracking codes: none found. $exception->response->result holds the decoded response. The response carries errorCode [SN#10035]: check it before using pdfData.',
     );
 });
 
@@ -448,15 +432,12 @@ it('keeps the response when the created shipment has invalid or empty PDF data',
     ]);
     $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10');
 
-    try {
-        $adapter->createShipment($this->shipment);
-        test()->fail('Expected a PlcResponseException.');
-    } catch (PlcResponseException $exception) {
-        expect($exception->trackingCodes)->toBe(['1000000000000000000061'])
-            ->and($exception->response->result['pdfData'])->toBe($data)
-            ->and($exception->getPrevious())->toBeInstanceOf(UnexpectedValueException::class)
-            ->and($exception->getPrevious()?->getMessage())->toBe('PLC returned invalid base64 PDF label data.');
-    }
+    $exception = expectPlcResponseException(fn () => $adapter->createShipment($this->shipment));
+
+    expect($exception->trackingCodes)->toBe(['1000000000000000000061'])
+        ->and($exception->response->result['pdfData'])->toBe($data)
+        ->and($exception->getPrevious())->toBeInstanceOf(UnexpectedValueException::class)
+        ->and($exception->getPrevious()?->getMessage())->toBe('PLC returned invalid base64 PDF label data.');
     expect($transport->calls)->toHaveCount(1);
 })->with(['!not-base64!', " \r\n\t"]);
 
@@ -472,15 +453,12 @@ it('keeps the response when the collo codes of a created shipment cannot be hydr
     ]);
     $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10');
 
-    try {
-        $adapter->createShipment($this->shipment);
-        test()->fail('Expected a PlcResponseException.');
-    } catch (PlcResponseException $exception) {
-        expect($exception->method)->toBe(ServiceMethods::ImportShipment)
-            ->and($exception->trackingCodes)->toBe(['1000000000000000000071', 'CC000000071AT'])
-            ->and(base64_decode($exception->response->result['pdfData'], true))->toBe('%PDF-placeholder')
-            ->and($exception->getMessage())->not->toContain($exception->response->result['pdfData']);
-    }
+    $exception = expectPlcResponseException(fn () => $adapter->createShipment($this->shipment));
+
+    expect($exception->method)->toBe(ServiceMethods::ImportShipment)
+        ->and($exception->trackingCodes)->toBe(['1000000000000000000071', 'CC000000071AT'])
+        ->and(base64_decode($exception->response->result['pdfData'], true))->toBe('%PDF-placeholder')
+        ->and($exception->getMessage())->not->toContain($exception->response->result['pdfData']);
     $transport->assertSentCount(1);
 });
 
@@ -494,7 +472,7 @@ it('recreates the adapter and client when the container scope changes', function
 
     expect($second)->not->toBe($first)
         ->and(iterator_to_array(app()->tagged('shipping.adapters')))->toContain($second)
-        ->and($this->transport->calls[0]['payload']['row']['ClientID'])->toBe('123456')
+        ->and($this->transport->calls[0]['payload']['row']['ClientID'])->toBe(TEST_CLIENT_ID)
         ->and($this->transport->calls[1]['payload']['row']['ClientID'])->toBe('323456');
 });
 
@@ -513,7 +491,7 @@ it('uses the supplied profile for credentials and endpoint without changing the 
         ->and($this->transport->calls[0]['payload']['row'])->toMatchArray([
             'ClientID' => '523456', 'OrgUnitID' => '954321', 'OrgUnitGuid' => '00000000-0000-0000-0000-000000000005', 'CustomerProduct' => 'Warehouse',
         ])
-        ->and($this->transport->calls[1]['payload']['row']['ClientID'])->toBe('123456');
+        ->and($this->transport->calls[1]['payload']['row']['ClientID'])->toBe(TEST_CLIENT_ID);
 });
 
 it('sends the org unit GUID to the transport under the PLC schema name OrgUnitGuid', function (): void {

@@ -11,7 +11,7 @@ use Spatie\LaravelData\Data;
 
 class PickupOrderRow extends Data
 {
-    /** @param list<string>|null $ShipmentNumberList */
+    /** @param  list<string>|null  $ShipmentNumberList */
     public function __construct(
         public readonly AddressRow $PickupAddress,
         public readonly PickupDateTimeWindowRow $PickupDateTimeWindow,

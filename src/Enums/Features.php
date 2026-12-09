@@ -170,7 +170,7 @@ enum Features: string
     case SundayDelivery = '205';
 
     /** Anonymisiertes Label. */
-    case AnonymisedLabel = '206';
+    case AnonymizedLabel = '206';
 
     /** Verzollung PDDP im DL. */
     case CustomsClearancePddp = '207';

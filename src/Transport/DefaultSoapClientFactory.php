@@ -24,16 +24,17 @@ final readonly class DefaultSoapClientFactory implements SoapClientFactory
 
     public function make(string $wsdl, string $location): PlcSoapClient
     {
-        return new PlcSoapClient($wsdl, $this->options($location, $wsdl));
+        return new PlcSoapClient($wsdl, $this->options($wsdl, $location));
     }
 
     /**
-     * The SoapClient options for a service address.
+     * The SoapClient options for a service address, with the parameters in
+     * the order of make().
      *
-     * @param  string|null  $wsdl  the WSDL the client loads; null is the bundled one
+     * @param  ?string  $wsdl  the WSDL the client loads; null is the bundled one
      * @return array<string, mixed>
      */
-    public function options(string $location, ?string $wsdl = null): array
+    public function options(?string $wsdl, string $location): array
     {
         return [
             'location' => $location,

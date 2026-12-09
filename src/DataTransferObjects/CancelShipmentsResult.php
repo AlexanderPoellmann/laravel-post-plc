@@ -13,7 +13,7 @@ use Spatie\LaravelData\DataCollection;
 /** Post's answer to CancelShipments (CancelShipmentsResponse): one result per CancelShipmentRow sent. */
 class CancelShipmentsResult extends Data
 {
-    /** @param DataCollection<int, CancelShipmentResult>|null $CancelShipmentsResult */
+    /** @param  DataCollection<int, CancelShipmentResult>|null  $CancelShipmentsResult */
     public function __construct(
         #[WithCast(SoapCollectionCast::class, 'CancelShipmentResult')]
         #[DataCollectionOf(CancelShipmentResult::class)]

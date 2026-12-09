@@ -31,7 +31,7 @@ final class FakePlcTransport implements PlcTransport
     /** @var Closure(ServiceMethods, array<string, mixed>): mixed */
     private Closure $responder;
 
-    /** @param array<array-key, mixed>|object $response */
+    /** @param  array<array-key, mixed>|object  $response */
     public function __construct(array|object $response = [])
     {
         $this->responding($response);

@@ -22,7 +22,6 @@ use AlexanderPoellmann\LaravelPostPlc\Validation\ShipmentValidator;
 use AlexanderPoellmann\LaravelPostPlc\Validation\ValidationResult;
 use InvalidArgumentException;
 use Spatie\LaravelData\DataCollection;
-use UnexpectedValueException;
 
 final readonly class ReturnLabelService
 {
@@ -40,7 +39,7 @@ final readonly class ReturnLabelService
      * Its factory() switches with it, so the rows it builds and the endpoint
      * they are sent to come from the same profile.
      */
-    public function forProfile(string|PlcConfiguration $profile): static
+    public function forProfile(string|PlcConfiguration $profile): self
     {
         return new self($this->client->forProfile($profile), $this->validator);
     }
@@ -76,6 +75,7 @@ final readonly class ReturnLabelService
     {
         $knownProduct = $shipment->knownProduct();
         $hasParcelStamp = false;
+
         foreach ($shipment->FeatureList ?? [] as $feature) {
             if ($feature->code()->equals(Features::BusinessParcelStamp)) {
                 $hasParcelStamp = true;
@@ -84,9 +84,11 @@ final readonly class ReturnLabelService
         }
 
         if ($knownProduct !== null && $knownProduct !== PostProductCodes::Retourpaket && ! $hasParcelStamp) {
-            throw new InvalidArgumentException(
-                'PLC API v2.0 documents QR-code generation for Retourpaket National (28) and Paketmarken. Use createLabel() for other known return products.',
-            );
+            throw new InvalidArgumentException(sprintf(
+                'The PLC mapping file lists QR-code generation only for Retourpaket (%s) and for Business Paketmarke (%s). Use createLabel() for other known return products.',
+                PostProductCodes::Retourpaket->apiValue(),
+                Features::BusinessParcelStamp->value,
+            ));
         }
 
         $this->assertValidShipment($shipment, $allowedServices);
@@ -98,16 +100,15 @@ final readonly class ReturnLabelService
         return $result;
     }
 
-    /** @param DataCollection<int, ColloRow>|null $colloRows */
+    /** @param  DataCollection<int, ColloRow>|null  $colloRows */
     private function assertAccepted(PlcResponse $response, ?string $errorCode, ?string $errorMessage, ?DataCollection $colloRows): void
     {
         if ($errorCode !== null && $errorCode !== '') {
             // Rejected, or Unknown when the answer also carries tracking codes or documents.
-            throw PlcRequestException::fromErrorAnswer($response, $errorCode, $errorMessage);
+            throw PlcRequestException::fromErrorResponse($response, $errorCode, $errorMessage);
         }
 
-        // An answer without a tracking code is not a created shipment, but it may stand for one.
-        PlcResponseException::guard($response, static function () use ($colloRows): void {
+        PlcResponseException::guard($response, static function () use ($response, $colloRows): void {
             foreach ($colloRows ?? [] as $collo) {
                 foreach ($collo->ColloCodeList ?? [] as $code) {
                     if (trim((string) $code->Code) !== '') {
@@ -116,16 +117,17 @@ final readonly class ReturnLabelService
                 }
             }
 
-            throw new UnexpectedValueException('Post answered without a tracking code.');
+            throw PlcResponseException::withoutTrackingCode($response);
         });
     }
 
     private function assertReturnShipment(ShipmentRow $shipment, ?AllowedServices $allowedServices): void
     {
         $knownProduct = $shipment->knownProduct();
+
         if ($knownProduct !== null && ! $knownProduct->isReturnProduct()) {
             throw new InvalidArgumentException(sprintf(
-                'Product %s is not a documented PLC return product.',
+                'Product [%s] is not a documented PLC return product.',
                 $shipment->productCode()->value,
             ));
         }

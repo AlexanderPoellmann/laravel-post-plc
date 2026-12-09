@@ -11,10 +11,10 @@ use AlexanderPoellmann\LaravelPostPlc\ValueObjects\ProductCode;
 
 final class AllowedServices
 {
-    /** @param array<string, AllowedService> $services */
+    /** @param  array<string, AllowedService>  $services */
     public function __construct(private readonly array $services) {}
 
-    /** @param array<string, mixed> $response */
+    /** @param  array<string, mixed>  $response */
     public static function fromResponse(array $response): self
     {
         $rows = [];
@@ -54,7 +54,7 @@ final class AllowedServices
         return new self($services);
     }
 
-    /** @param array<string, array{code: string, name: string|null, contract: bool|null, order: int|null, features: array<string, string|null>}> $services */
+    /** @param  array<string, array{code: string, name: ?string, contract: ?bool, order: ?int, features: array<string, ?string>}>  $services */
     public static function fromArray(array $services): self
     {
         $mapped = [];
@@ -118,7 +118,7 @@ final class AllowedServices
         return $this->services === [];
     }
 
-    /** @return array<string, array{code: string, name: string|null, contract: bool|null, order: int|null, features: array<string, string|null>}> */
+    /** @return array<string, array{code: string, name: ?string, contract: ?bool, order: ?int, features: array<string, ?string>}> */
     public function toArray(): array
     {
         $result = [];
@@ -130,7 +130,7 @@ final class AllowedServices
         return $result;
     }
 
-    /** @param list<array<array-key, mixed>> $rows */
+    /** @param  list<array<array-key, mixed>>  $rows */
     private static function collectServiceRows(mixed $node, array &$rows): void
     {
         if (is_object($node)) {
@@ -153,7 +153,7 @@ final class AllowedServices
         }
     }
 
-    /** @param list<array<array-key, mixed>> $rows */
+    /** @param  list<array<array-key, mixed>>  $rows */
     private static function collectFeatureRows(mixed $node, array &$rows): void
     {
         if (is_object($node)) {

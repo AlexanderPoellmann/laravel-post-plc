@@ -21,13 +21,13 @@ final class ScriptedPlcSoapClient extends PlcSoapClient
     /** @var list<string> */
     public array $sent = [];
 
-    /** @param Closure(string): ?string $answer receives the request XML */
+    /** @param  Closure(string): ?string  $respond  receives the request XML */
     public function __construct(
-        private readonly Closure $answer,
+        private readonly Closure $respond,
         private readonly ?string $responseHeaders = null,
     ) {
         parent::__construct(SoapPlcTransport::bundledWsdl(), [
-            ...(new DefaultSoapClientFactory)->options(CapturingSoapClient::UNREACHABLE_LOCATION),
+            ...(new DefaultSoapClientFactory)->options(null, CapturingSoapClient::UNREACHABLE_LOCATION),
             'cache_wsdl' => WSDL_CACHE_NONE,
         ]);
     }
@@ -38,7 +38,7 @@ final class ScriptedPlcSoapClient extends PlcSoapClient
         return new self(static fn (): never => throw new SoapFault('HTTP', $message), $responseHeaders);
     }
 
-    public static function answering(string $body): self
+    public static function responding(string $body): self
     {
         return new self(static fn (): string => $body);
     }
@@ -58,6 +58,6 @@ final class ScriptedPlcSoapClient extends PlcSoapClient
     ): ?string {
         $this->sent[] = $request;
 
-        return ($this->answer)($request);
+        return ($this->respond)($request);
     }
 }

@@ -30,7 +30,7 @@ it('reads the xs:decimal strings SoapClient returns as floats', function (string
         ->and($article->ValueOfGoodsPerUnit)->toBe($expected)
         ->and($article->ConsumerUnitNetWeight)->toBe($expected);
 })->with([
-    'Post\'s four decimals' => ['1.2000', 1.2],
+    'four decimals from PLC' => ['1.2000', 1.2],
     'no fraction' => ['3', 3.0],
     'zero' => ['0.0000', 0.0],
     'negative' => ['-0.5', -0.5],
@@ -70,7 +70,7 @@ it('fails hydration for a value that is not an xs:decimal', function (mixed $val
     'array' => [['1.2']],
 ]);
 
-it('turns an invalid decimal in the answer of a created shipment into PlcResponseException', function (): void {
+it('turns an invalid decimal in the response of a created shipment into PlcResponseException', function (): void {
     $client = new LaravelPostPlc(transport: new FakePlcTransport([
         'ImportShipmentResult' => (object) ['ColloRow' => [(object) [
             'Weight' => '1,2000',

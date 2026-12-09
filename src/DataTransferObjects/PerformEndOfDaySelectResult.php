@@ -13,7 +13,7 @@ use Spatie\LaravelData\DataCollection;
 /** Post's answer to PerformEndOfDaySelect (PerformEndOfDaySelectResponse). It has no errorCode: errors come as errorList. */
 class PerformEndOfDaySelectResult extends Data
 {
-    /** @param DataCollection<int, ErrorRow>|null $errorList */
+    /** @param  DataCollection<int, ErrorRow>|null  $errorList */
     public function __construct(
         public readonly ?string $PerformEndOfDaySelectResult,
         #[WithCast(SoapCollectionCast::class, 'ErrorRow')]

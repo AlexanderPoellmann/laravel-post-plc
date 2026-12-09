@@ -53,7 +53,7 @@ it('serializes Post Express Austria with code 01 and PLC printer defaults', func
         ->and($shipment->PrinterObject?->PaperLayoutID)->toBe(PaperLayouts::A5T);
 });
 
-it('normalises dates from raw arrays the same way as the builder', function (DateTimeInterface|string $from, string $to, DateTimeInterface|string $documentDate, array $expected): void {
+it('normalizes dates from raw arrays the same way as the builder', function (DateTimeInterface|string $from, string $to, DateTimeInterface|string $documentDate, array $expected): void {
     $built = (new Shipment)
         ->using(PostProductCodes::PaketOesterreich)
         ->to(ShipmentFixtures::address())
@@ -77,15 +77,15 @@ it('normalises dates from raw arrays the same way as the builder', function (Dat
     expect($wire($built))->toBe($expected)
         ->and($wire($fromArray))->toBe($expected);
 })->with([
-    'local strings' => ['2026-12-09 08:00', '2026-12-09T16:00:00.5', '2026-12-01', ['2026-12-09T08:00:00', '2026-12-09T16:00:00', '2026-12-01T00:00:00']],
-    'DateTimeImmutable and offset strings' => [new DateTimeImmutable('2026-12-09 07:00:00', new DateTimeZone('UTC')), '2026-12-09T15:00:00Z', new DateTimeImmutable('2026-11-30 23:00:00', new DateTimeZone('UTC')), ['2026-12-09T08:00:00', '2026-12-09T16:00:00', '2026-12-01T00:00:00']],
-    'invalid strings' => ['tomorrow', '09.12.2026', '2026-02-30', ['tomorrow', '09.12.2026', '2026-02-30']],
+    'local strings' => ['2025-01-31 08:00', '2025-01-31T16:00:00.5', '2025-01-31', ['2025-01-31T08:00:00', '2025-01-31T16:00:00', '2025-01-31T00:00:00']],
+    'DateTimeImmutable and offset strings' => [new DateTimeImmutable('2025-01-31 07:00:00', new DateTimeZone('UTC')), '2025-01-31T15:00:00Z', new DateTimeImmutable('2025-01-30 23:00:00', new DateTimeZone('UTC')), ['2025-01-31T08:00:00', '2025-01-31T16:00:00', '2025-01-31T00:00:00']],
+    'invalid strings' => ['tomorrow', '31.01.2025', '2025-02-30', ['tomorrow', '31.01.2025', '2025-02-30']],
 ]);
 
 it('keeps a pickup date hydrated from a PLC response unchanged', function (): void {
-    $window = PickupDateTimeWindowRow::from(['Date' => '2026-12-09T00:00:00', 'TimeFrom' => '08:00', 'TimeTo' => '12:00']);
+    $window = PickupDateTimeWindowRow::from(['Date' => '2025-01-31T00:00:00', 'TimeFrom' => '08:00', 'TimeTo' => '12:00']);
 
-    expect($window->Date)->toBe('2026-12-09T00:00:00');
+    expect($window->Date)->toBe('2025-01-31T00:00:00');
 });
 
 it('sends the return option as ReturnOptionID and the return route as ReturnModeID', function (Closure $build, array $expected): void {
@@ -100,7 +100,7 @@ it('sends the return option as ReturnOptionID and the return route as ReturnMode
     'option and route' => [fn (Shipment $shipment): Shipment => $shipment->returnMode(ReturnOptions::Instant)->returnPath(ReturnPaths::Air), ['ReturnModeID' => 2, 'ReturnOptionID' => 1]],
 ]);
 
-it('sends the return fields as the sandbox request Post showed as "auf dem Luftweg" and "Sofort zurück zum Absender"', function (): void {
+it('sends the return fields of the sandbox request "auf dem Luftweg" and "Sofort zurück zum Absender"', function (): void {
     // Post's GUI showed sandbox request 07 (ReturnModeID 2, ReturnOptionID 1, ReturnDays 5)
     // with the route "auf dem Luftweg" and the option "Sofort zurück zum Absender".
     config()->set('post-plc.identifier', 'PLC-Sandbox');

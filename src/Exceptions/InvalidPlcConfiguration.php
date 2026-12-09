@@ -10,7 +10,7 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
 {
     public static function missingCredentials(): self
     {
-        return new self('Austrian Post PLC credentials are incomplete. Configure client_id, org_unit_id and org_unit_guid.');
+        return new self('The PLC credentials are incomplete. Configure client_id, org_unit_id and org_unit_guid.');
     }
 
     public static function unknownProfile(string $profile): self
@@ -63,7 +63,7 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
     public static function insecureUrl(string $key): self
     {
         return new self(sprintf(
-            'The PLC configuration value %s must be an https URL. Requests to Post carry credentials and personal data, so plain http is allowed only for localhost, 127.0.0.1 and [::1].',
+            'The PLC configuration value %s must be an https URL. Requests to PLC carry credentials and personal data, so plain http is allowed only for localhost, 127.0.0.1 and [::1].',
             $key,
         ));
     }
@@ -103,39 +103,46 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
         ));
     }
 
-    public static function identifierTooLong(?string $profile): self
+    public static function identifierTooLong(?string $profile, int $maxLength): self
     {
         return new self(sprintf(
-            'The PLC identifier of %s is longer than 15 characters. Post sends it as CustomerProduct, which allows at most 15 characters. Shorten it, such as "Shop AT", or leave it unset.',
+            'The PLC identifier of %1$s is longer than %2$d characters. The package sends it as CustomerProduct, which allows at most %2$d characters. Shorten it, such as [Shop AT], or leave it unset.',
             self::source($profile),
+            $maxLength,
         ));
     }
 
-    public static function wsdlEndpoint(string $environment, string $endpoint, string $example): self
+    /**
+     * The message names the key, never the value: an address can carry
+     * credentials in its user information.
+     */
+    public static function wsdlEndpoint(string $key, string $example): self
     {
         return new self(sprintf(
-            'The PLC %1$s endpoint "%2$s" is a WSDL address. post-plc.endpoints.%1$s (%3$s) and a profile\'s endpoints.%1$s expect the service address, such as %4$s. The WSDL is bundled with the package; set post-plc.soap.wsdl (PLC_WSDL) only to use another copy.',
-            $environment,
-            $endpoint,
-            $environment === 'sandbox' ? 'PLC_SANDBOX_ENDPOINT' : 'PLC_ENDPOINT',
+            'The PLC configuration value %s%s is a WSDL address, but it must be the service address, such as %s. The WSDL is bundled with the package; set post-plc.soap.wsdl (PLC_WSDL) only to use another copy.',
+            $key,
+            self::environmentVariable($key),
             $example,
         ));
     }
 
-    public static function invalidEndpoint(string $environment, string $endpoint, string $example): self
+    /**
+     * The message names the key, never the value: an address can carry
+     * credentials in its user information.
+     */
+    public static function invalidEndpoint(string $key, string $example): self
     {
         return new self(sprintf(
-            'The PLC %1$s endpoint "%2$s" is not a service address. post-plc.endpoints.%1$s (%3$s) and a profile\'s endpoints.%1$s expect an https URL with a host, such as %4$s.',
-            $environment,
-            $endpoint,
-            $environment === 'sandbox' ? 'PLC_SANDBOX_ENDPOINT' : 'PLC_ENDPOINT',
+            'The PLC configuration value %s%s must be an https URL with a host, such as %s.',
+            $key,
+            self::environmentVariable($key),
             $example,
         ));
     }
 
     public static function invalidTimezone(string $timezone): self
     {
-        return new self(sprintf('"%s" is not a known time zone identifier. Set post-plc.timezone (PLC_TIMEZONE) to an identifier such as Europe/Vienna.', $timezone));
+        return new self(sprintf('The time zone [%s] is not a known time zone identifier. Set post-plc.timezone (PLC_TIMEZONE) to an identifier such as Europe/Vienna.', $timezone));
     }
 
     private static function source(?string $profile): string
@@ -143,6 +150,16 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
         return $profile === null
             ? 'the top-level configuration'
             : sprintf('profile [%s]', $profile);
+    }
+
+    /** The environment variable that sets a top-level endpoint, in parentheses; empty for other keys. */
+    private static function environmentVariable(string $key): string
+    {
+        return match ($key) {
+            'post-plc.endpoints.production' => ' (PLC_ENDPOINT)',
+            'post-plc.endpoints.sandbox' => ' (PLC_SANDBOX_ENDPOINT)',
+            default => '',
+        };
     }
 
     /** @param  non-empty-list<string>  $keys */

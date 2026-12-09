@@ -66,7 +66,7 @@ it('hydrates the single groupage result with nested tracking codes', function ()
     expect($client->toObject()->CompleteGroupageShipmentResult->ColloCodeList[0]->Code)->toBe('PALLET-1');
 });
 
-it('hydrates tracking codes from the ColloCodeRow items of a Post-shaped response', function (array $parcels): void {
+it('hydrates tracking codes from the ColloCodeRow items of a PLC-shaped response', function (array $parcels): void {
     // PHP's SoapClient returns a single item as an object and several items as a list.
     $unwrap = static fn (array $items): object|array => count($items) === 1 ? $items[0] : $items;
     $colloRows = array_map(static fn (array $codes): object => (object) [

@@ -85,7 +85,7 @@ final class ContractData
             ->withPrinter(PrinterLanguages::PDF, LabelSizes::LONG, PaperLayouts::A5T, PrinterEncoding::UTF)
             ->withNumber('SHIPMENT-0001')
             ->costCenter('COST-0001')
-            ->shippingWindow(new DateTimeImmutable('2026-12-09 12:00:00', new DateTimeZone('UTC')), '2026-12-09 18:00')
+            ->shippingWindow(new DateTimeImmutable('2025-01-31 12:00:00', new DateTimeZone('UTC')), '2025-01-31 18:00')
             ->from(self::fullAddress('Absender'))
             ->to(self::fullAddress('Empfaenger', 'CH'))
             ->importer(self::fullAddress('Importeur', 'CH'))
@@ -146,7 +146,7 @@ final class ContractData
                 FeatureRow::cashOnDeliveryInternational(49.9, 'eur', 'AT000000000000000000', 'MUSTATWWXXX', 'Max Mustermann', 'ZAHLUNG-0001'),
                 new FeatureRow(Features::AdditionalInsurance, '1000', 'EUR', 'Wert3', 'Wert4', 'Zusatzversicherung'),
                 FeatureRow::make(Features::PreferredNeighbor, 'Erika Musterfrau', 'Musterstraße 3', 'Tür 4', 'Hof'),
-                FeatureRow::make(Features::PostPay, '49.9', 'EUR', 'Musterfirma GmbH', 'ORDER-0001', '2026-12-01'),
+                FeatureRow::make(Features::PostPay, '49.9', 'EUR', 'Musterfirma GmbH', 'ORDER-0001', '2025-01-31'),
             ])
             ->shipmentDocuments([
                 ShipmentDocumentEntry::from([
@@ -155,7 +155,7 @@ final class ContractData
                     'Number' => 'INV-0001',
                     'ID' => 1,
                     'ShipmentID' => 2,
-                    'DocumentDate' => '2026-12-01',
+                    'DocumentDate' => '2025-01-31',
                     'Comment' => 'Rechnung',
                     'HasDocumentChanged' => false,
                     'MultimediaContent' => 'JVBERi0xLjQK',

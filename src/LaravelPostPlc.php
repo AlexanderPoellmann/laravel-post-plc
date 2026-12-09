@@ -70,7 +70,10 @@ class LaravelPostPlc
         return new self($configuration, $this->transport);
     }
 
-    /** Sent as CustomerProduct; null when no identifier is configured. */
+    /**
+     * Sent as CustomerProduct; null when no identifier is configured. The get*()
+     * accessors keep their names from 0.2.x for compatibility.
+     */
     public function getIdentifier(): ?string
     {
         return $this->configuration->identifier;
@@ -134,6 +137,7 @@ class LaravelPostPlc
      * response is useful immediately.
      *
      * @param  Data|array<string, mixed>  $data
+     * @param  bool  $as_row  named as in 0.2.x for compatibility; request() calls it $asRow
      *
      * @throws InvalidPlcConfiguration when client_id, org_unit_id or org_unit_guid is empty; not checked under LaravelPostPlc::fake()
      */
@@ -142,6 +146,7 @@ class LaravelPostPlc
         $this->request($method, $data, $as_row);
     }
 
+    /** Named as in 0.2.x for compatibility. */
     public function getResponse(): ?PlcResponse
     {
         return $this->response;
@@ -194,7 +199,7 @@ class LaravelPostPlc
      * The answer hydrated into the operation's `…Result` DTO. Like toData(),
      * this is a raw accessor: it does not throw on Post's `errorCode`. Check
      * `errorCode` yourself, or pass the response to
-     * PlcRequestException::fromErrorAnswer() for the package's classification.
+     * PlcRequestException::fromErrorResponse() for the package's classification.
      *
      * @throws PlcResponseException when the response of a shipment-creating call cannot be hydrated
      */
@@ -204,7 +209,7 @@ class LaravelPostPlc
             throw new LogicException('No successful PLC response is available.');
         }
 
-        $dataClass = match ($this->method) {
+        $dataClass = match ($this->response->method) {
             ServiceMethods::ImportShipment => ImportShipmentResult::class,
             ServiceMethods::ImportShipmentAndGenerateBarcode => ImportShipmentAndGenerateBarcodeResult::class,
             ServiceMethods::ImportShipmentReturnImage => ImportShipmentReturnImageResult::class,
@@ -219,7 +224,6 @@ class LaravelPostPlc
             ServiceMethods::CancelPickupOrder => CancelPickupOrderResult::class,
             ServiceMethods::BuildGroupageShipment => BuildGroupageShipmentResult::class,
             ServiceMethods::CompleteGroupageShipment => CompleteGroupageShipmentResult::class,
-            null => throw new LogicException('No PLC call has been made yet.'),
         };
 
         return $this->readingShipmentResponse(fn (): Data => $dataClass::from($this->toArray()));

@@ -38,7 +38,7 @@ class Collo extends PlcBase
         return $this;
     }
 
-    /** @param list<ColloCodeRow|array<string, mixed>> $codes */
+    /** @param  list<ColloCodeRow|array<string, mixed>>  $codes */
     public function codes(array $codes): self
     {
         $this->add('ColloCodeList', $codes);
@@ -46,7 +46,7 @@ class Collo extends PlcBase
         return $this;
     }
 
-    /** @param list<ColloArticleRow|array<string, mixed>> $articles */
+    /** @param  list<ColloArticleRow|array<string, mixed>>  $articles */
     public function articles(array $articles): self
     {
         $this->add('ColloArticleList', $articles);

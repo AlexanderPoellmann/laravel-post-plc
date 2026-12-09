@@ -68,14 +68,14 @@ function contractCredentials(): array
     ];
 }
 
-dataset('operations', [
+dataset('request payloads', [
     'ImportShipment (fully populated)' => [ServiceMethods::ImportShipment, fn (): Data => ContractData::fullShipment(), true],
     'ImportShipmentAndGenerateBarcode' => [ServiceMethods::ImportShipmentAndGenerateBarcode, fn (): Data => ContractData::minimalShipment(), true],
     'ImportShipmentReturnImage' => [ServiceMethods::ImportShipmentReturnImage, fn (): Data => ContractData::minimalShipment(), true],
     'ImportShipmentForce' => [ServiceMethods::ImportShipmentForce, fn (): Data => ContractData::minimalShipment(), true],
     'CancelShipments' => [ServiceMethods::CancelShipments, fn (): Data => new CancelShipmentsRequest(new DataCollection(CancelShipmentRow::class, [
-        new CancelShipmentRow('123456', '654321', '00000000-0000-0000-0000-000000000001', 'SHIPMENT-0001', ['1000000000000000000001', '1000000000000000000002']),
-        new CancelShipmentRow('123456', '654321', '00000000-0000-0000-0000-000000000001', 'SHIPMENT-0002', ['1000000000000000000003']),
+        new CancelShipmentRow(TEST_CLIENT_ID, TEST_ORG_UNIT_ID, TEST_ORG_UNIT_GUID, 'SHIPMENT-0001', ['1000000000000000000001', '1000000000000000000002']),
+        new CancelShipmentRow(TEST_CLIENT_ID, TEST_ORG_UNIT_ID, TEST_ORG_UNIT_GUID, 'SHIPMENT-0002', ['1000000000000000000003']),
     ])), false],
     'PerformEndOfDay' => [ServiceMethods::PerformEndOfDay, fn (): Data => new PerformEndOfDayRequest(...contractCredentials()), false],
     'PerformEndOfDaySelect' => [ServiceMethods::PerformEndOfDaySelect, fn (): Data => new PerformEndOfDaySelectRequest(
@@ -94,7 +94,7 @@ dataset('operations', [
         ...contractCredentials(),
         row: new PickupOrderRow(
             PickupAddress: ContractData::fullAddress('Abholung'),
-            PickupDateTimeWindow: new PickupDateTimeWindowRow('2026-12-09T00:00:00', '08:00', '12:00'),
+            PickupDateTimeWindow: new PickupDateTimeWindowRow('2025-01-31T00:00:00', '08:00', '12:00'),
             NumberOfPackages: 3,
             ShipmentNumberList: ['SHIPMENT-0001', 'SHIPMENT-0002'],
             PickupLocationType: PickupLocationTypes::Secure,
@@ -113,7 +113,7 @@ dataset('operations', [
         row: PickupOrderRow::from([
             'PickupAddress' => ContractData::minimalAddress(),
             'PickupDateTimeWindow' => [
-                'Date' => new DateTimeImmutable('2026-12-08 23:00:00', new DateTimeZone('UTC')),
+                'Date' => new DateTimeImmutable('2025-01-30 23:00:00', new DateTimeZone('UTC')),
                 'TimeFrom' => '08:00',
                 'TimeTo' => '12:00',
             ],
@@ -158,7 +158,7 @@ it('sends a schema-valid body', function (ServiceMethods $method, Closure $data,
         ->and($client->requestedLocation)->toBe('https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure')
         ->and($client->requestedWsdl)->toBe(SoapPlcTransport::bundledWsdl())
         ->and($client->requestedOptions['features'] & SOAP_SINGLE_ELEMENT_ARRAYS)->toBe(SOAP_SINGLE_ELEMENT_ARRAYS);
-})->with('operations');
+})->with('request payloads');
 
 it('creates the SoapClient for the configured service address with the package\'s options', function (): void {
     ['client' => $client] = sendThroughContractClient(ServiceMethods::PerformEndOfDay, new PerformEndOfDayRequest(...contractCredentials()), false);
@@ -189,7 +189,7 @@ it('sends production requests to the production service address', function (): v
     expect($client->requestedLocation)->toBe('https://plc.post.at/Post.Webservice/ShippingService.svc/secure');
 });
 
-it('refuses to answer a request without a queued response', function (): void {
+it('rejects a request without a queued response', function (): void {
     PlcSoapFake::install();
 
     app(LaravelPostPlc::class)->request(ServiceMethods::PerformEndOfDay, new PerformEndOfDayRequest(...contractCredentials()));
@@ -201,7 +201,7 @@ it('drops nothing on the wire', function (ServiceMethods $method, Closure $data,
     $missing = WireContract::missingPaths($payload, $body);
 
     expect($missing)->toBe([], "{$method->value} dropped these payload paths on the wire:\n".implode("\n", $missing)."\n\n".$body->saveXML());
-})->with('operations');
+})->with('request payloads');
 
 it('sends every shipment field the package supports', function (): void {
     ['payload' => $payload] = sendThroughContractClient(ServiceMethods::ImportShipment, ContractData::fullShipment(), true);
@@ -231,7 +231,7 @@ it('sends Value5 of a feature and Reference3 of a shipment document', function (
     $xpath->registerNamespace('p', 'http://post.ondot.at');
     $xpath->registerNamespace('m', 'http://Core.Model');
 
-    expect($xpath->evaluate('string(//p:FeatureList/p:AdditionalInformationRow[p:ThirdPartyID="201"]/p:Value5)'))->toBe('2026-12-01')
+    expect($xpath->evaluate('string(//p:FeatureList/p:AdditionalInformationRow[p:ThirdPartyID="201"]/p:Value5)'))->toBe('2025-01-31')
         ->and($xpath->evaluate('string(//m:ShipmentDocumentEntry[m:Number="INV-0001"]/m:Reference3)'))->toBe('DOC-REF-3')
         ->and(WireContract::schemaErrors($body))->toBe([]);
 });
@@ -265,7 +265,7 @@ it('sends no CustomerProduct when no identifier is configured', function (): voi
     expect($shipment->CustomerProduct)->toBeNull()
         ->and(PayloadNormalizer::request($shipment))->not->toHaveKey('CustomerProduct')
         ->and($xpath->query('//p:CustomerProduct')?->length)->toBe(0)
-        ->and($xpath->evaluate('string(//p:row/p:ClientID)'))->toBe('123456')
+        ->and($xpath->evaluate('string(//p:row/p:ClientID)'))->toBe(TEST_CLIENT_ID)
         ->and(WireContract::schemaErrors($body))->toBe([]);
 });
 
@@ -285,9 +285,9 @@ it('sends dates as xs:dateTime in Austrian local time without an offset', functi
     $xpath->registerNamespace('p', 'http://post.ondot.at');
     $xpath->registerNamespace('m', 'http://Core.Model');
 
-    expect($xpath->evaluate('string(//p:ShippingDateTimeFrom)'))->toBe('2026-12-09T13:00:00')
-        ->and($xpath->evaluate('string(//p:ShippingDateTimeTo)'))->toBe('2026-12-09T18:00:00')
-        ->and($xpath->evaluate('string(//m:DocumentDate)'))->toBe('2026-12-01T00:00:00');
+    expect($xpath->evaluate('string(//p:ShippingDateTimeFrom)'))->toBe('2025-01-31T13:00:00')
+        ->and($xpath->evaluate('string(//p:ShippingDateTimeTo)'))->toBe('2025-01-31T18:00:00')
+        ->and($xpath->evaluate('string(//m:DocumentDate)'))->toBe('2025-01-31T00:00:00');
 });
 
 it('sends xs:decimal values as plain numbers, also when they were given as strings', function (): void {
@@ -330,7 +330,7 @@ it('sends a pickup date given as DateTimeImmutable in Austrian local time', func
         row: PickupOrderRow::from([
             'PickupAddress' => ContractData::minimalAddress(),
             'PickupDateTimeWindow' => [
-                'Date' => new DateTimeImmutable('2026-12-08 23:00:00', new DateTimeZone('UTC')),
+                'Date' => new DateTimeImmutable('2025-01-30 23:00:00', new DateTimeZone('UTC')),
                 'TimeFrom' => '08:00',
                 'TimeTo' => '12:00',
             ],
@@ -343,5 +343,5 @@ it('sends a pickup date given as DateTimeImmutable in Austrian local time', func
     $xpath = new DOMXPath($body);
     $xpath->registerNamespace('p', 'http://post.ondot.at');
 
-    expect($xpath->evaluate('string(//p:PickupDateTimeWindow/p:Date)'))->toBe('2026-12-09T00:00:00');
+    expect($xpath->evaluate('string(//p:PickupDateTimeWindow/p:Date)'))->toBe('2025-01-31T00:00:00');
 });

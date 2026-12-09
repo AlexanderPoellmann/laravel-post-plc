@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlexanderPoellmann\LaravelPostPlc\Validation;
 
 use AlexanderPoellmann\LaravelPostPlc\Casts\PlcDecimalCast;
+use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\CustomsRequirementResolver;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloArticleRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\FeatureRow;
@@ -19,9 +20,26 @@ use DateTimeImmutable;
 
 final readonly class ShipmentValidator
 {
-    private const string DATETIME_PATTERN = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/D';
-
+    /** Number, CostCenterThirdPartyID, MovementReferenceNumber and a document's Number. */
     private const int REFERENCE_MAX_LENGTH = 50;
+
+    /** OUShipperReference1 and OUShipperReference2. */
+    private const int SHIPPER_REFERENCE_MAX_LENGTH = 100;
+
+    /** DeliveryInstruction and CustomsDescription. */
+    private const int DESCRIPTION_MAX_LENGTH = 512;
+
+    private const int REF_BARCODE_TYPE_MAX_LENGTH = 1;
+
+    /** A Code in ColloCodeList. */
+    private const int COLLO_CODE_MAX_LENGTH = 50;
+
+    private const int ARTICLE_NAME_MAX_LENGTH = 100;
+
+    private const int ARTICLE_NUMBER_MAX_LENGTH = 20;
+
+    /** Value1 to Value5 of a feature. */
+    private const int FEATURE_VALUE_MAX_LENGTH = 50;
 
     /** SN#10038: "Nachnahmesendungen sind mit EUR 25.000,00 begrenzt." */
     private const float CASH_ON_DELIVERY_MAX_EUR = 25000.00;
@@ -102,15 +120,15 @@ final readonly class ShipmentValidator
     private function validateShipmentFields(ShipmentRow $shipment, ValidationResult $result): void
     {
         $values = [
-            'CostCenterThirdPartyID' => [$shipment->CostCenterThirdPartyID, 50],
-            'Number' => [$shipment->Number, 50],
-            'OUShipperReference1' => [$shipment->OUShipperReference1, 100],
-            'OUShipperReference2' => [$shipment->OUShipperReference2, 100],
-            'DeliveryInstruction' => [$shipment->DeliveryInstruction, 512],
-            'MovementReferenceNumber' => [$shipment->MovementReferenceNumber, 50],
-            'CustomsDescription' => [$shipment->CustomsDescription, 512],
-            'CustomerProduct' => [$shipment->CustomerProduct, 15],
-            'RefBarcodeType' => [$shipment->RefBarcodeType, 1],
+            'CostCenterThirdPartyID' => [$shipment->CostCenterThirdPartyID, self::REFERENCE_MAX_LENGTH],
+            'Number' => [$shipment->Number, self::REFERENCE_MAX_LENGTH],
+            'OUShipperReference1' => [$shipment->OUShipperReference1, self::SHIPPER_REFERENCE_MAX_LENGTH],
+            'OUShipperReference2' => [$shipment->OUShipperReference2, self::SHIPPER_REFERENCE_MAX_LENGTH],
+            'DeliveryInstruction' => [$shipment->DeliveryInstruction, self::DESCRIPTION_MAX_LENGTH],
+            'MovementReferenceNumber' => [$shipment->MovementReferenceNumber, self::REFERENCE_MAX_LENGTH],
+            'CustomsDescription' => [$shipment->CustomsDescription, self::DESCRIPTION_MAX_LENGTH],
+            'CustomerProduct' => [$shipment->CustomerProduct, PlcConfiguration::IDENTIFIER_MAX_LENGTH],
+            'RefBarcodeType' => [$shipment->RefBarcodeType, self::REF_BARCODE_TYPE_MAX_LENGTH],
         ];
 
         foreach ($values as $field => [$value, $limit]) {
@@ -125,8 +143,8 @@ final readonly class ShipmentValidator
                     $result->add('shipment.document_quantity', sprintf('ShipmentDocumentEntryList.%s.Quantity', $index), 'Document quantity must be greater than zero.');
                 }
 
-                if ($document->Number !== null && mb_strlen($document->Number) > 50) {
-                    $result->add('shipment.max_length', sprintf('ShipmentDocumentEntryList.%s.Number', $index), 'Document number may not exceed 50 characters.');
+                if ($document->Number !== null && mb_strlen($document->Number) > self::REFERENCE_MAX_LENGTH) {
+                    $result->add('shipment.max_length', sprintf('ShipmentDocumentEntryList.%s.Number', $index), sprintf('Document number may not exceed %d characters.', self::REFERENCE_MAX_LENGTH));
                 }
 
                 $this->validateDateTime($document->DocumentDate, sprintf('ShipmentDocumentEntryList.%s.DocumentDate', $index), $result);
@@ -147,9 +165,9 @@ final readonly class ShipmentValidator
 
                         // ColloCodeRow is shared with Post's answers, where Code may be nil; a request needs it.
                         if (! $this->hasValue($code->Code)) {
-                            $result->add('10008', $codePath, 'A collo code in ColloCodeList requires a Code.');
-                        } elseif (mb_strlen((string) $code->Code) > 50) {
-                            $result->add('collo.code_too_long', $codePath, 'Collo code may not exceed 50 characters.');
+                            $result->add('10008', $codePath, 'A tracking code in ColloCodeList requires a Code.');
+                        } elseif (mb_strlen((string) $code->Code) > self::COLLO_CODE_MAX_LENGTH) {
+                            $result->add('collo.code_too_long', $codePath, sprintf('A tracking code may not exceed %d characters.', self::COLLO_CODE_MAX_LENGTH));
                         }
                     }
                 }
@@ -157,17 +175,20 @@ final readonly class ShipmentValidator
                 if ($collo->ColloArticleList !== null) {
                     foreach ($collo->ColloArticleList as $articleIndex => $article) {
                         $base = sprintf('ColloList.%s.ColloArticleList.%s', $colloIndex, $articleIndex);
+
                         // The schema allows both to be nil in Post's answers, but a request needs them.
                         if ($article->ArticleName === null) {
                             $result->add('article.required', $base.'.ArticleName', 'ArticleName is required.');
-                        } elseif (mb_strlen($article->ArticleName) > 100) {
-                            $result->add('article.max_length', $base.'.ArticleName', 'ArticleName may not exceed 100 characters.');
+                        } elseif (mb_strlen($article->ArticleName) > self::ARTICLE_NAME_MAX_LENGTH) {
+                            $result->add('article.max_length', $base.'.ArticleName', sprintf('ArticleName may not exceed %d characters.', self::ARTICLE_NAME_MAX_LENGTH));
                         }
+
                         if ($article->CustomsOptionID === null) {
                             $result->add('article.required', $base.'.CustomsOptionID', 'CustomsOptionID is required.');
                         }
-                        if ($article->ArticleNumber !== null && mb_strlen($article->ArticleNumber) > 20) {
-                            $result->add('article.max_length', $base.'.ArticleNumber', 'ArticleNumber may not exceed 20 characters.');
+
+                        if ($article->ArticleNumber !== null && mb_strlen($article->ArticleNumber) > self::ARTICLE_NUMBER_MAX_LENGTH) {
+                            $result->add('article.max_length', $base.'.ArticleNumber', sprintf('ArticleNumber may not exceed %d characters.', self::ARTICLE_NUMBER_MAX_LENGTH));
                         }
                     }
                 }
@@ -190,7 +211,7 @@ final readonly class ShipmentValidator
             $result->add(
                 '10056',
                 'DeliveryServiceThirdPartyID',
-                sprintf('Product %s is not valid for route %s to %s.', $productCode->value, $origin, $destination),
+                sprintf('Product [%s] is not valid for the route from [%s] to [%s].', $productCode->value, $origin, $destination),
             );
         }
 
@@ -198,7 +219,7 @@ final readonly class ShipmentValidator
             $result->add(
                 '10056',
                 'DeliveryServiceThirdPartyID',
-                sprintf('Product %s is not returned by GetAllowedServicesForCountry for this destination.', $productCode->value),
+                sprintf('Product [%s] is not returned by GetAllowedServicesForCountry for this destination.', $productCode->value),
             );
         }
     }
@@ -212,7 +233,7 @@ final readonly class ShipmentValidator
 
         if ($shipment->knownProduct() === PostProductCodes::WertpaketPremium) {
             if ($shipment->ColloList !== null && count($shipment->ColloList) > self::WERTPAKET_PREMIUM_MAX_PARCELS) {
-                $result->add('10098', 'ColloList', sprintf('Wertpaket Premium (97) allows at most %d parcel.', self::WERTPAKET_PREMIUM_MAX_PARCELS));
+                $result->add('10098', 'ColloList', sprintf('The number of parcels of Wertpaket Premium (97) may not exceed %d.', self::WERTPAKET_PREMIUM_MAX_PARCELS));
             }
 
             if (! $shipment->OURecipientAddress->hasEmail()) {
@@ -233,7 +254,7 @@ final readonly class ShipmentValidator
             $path = sprintf('FeatureList.%s', $index);
 
             if (in_array($code, $codes, true)) {
-                $result->add('feature.duplicate', $path.'.ThirdPartyID', sprintf('Feature %s may only be supplied once.', $code));
+                $result->add('feature.duplicate', $path.'.ThirdPartyID', sprintf('Feature [%s] may only be supplied once.', $code));
             }
 
             $codes[] = $code;
@@ -245,7 +266,7 @@ final readonly class ShipmentValidator
                 $result->add(
                     '10081',
                     $path.'.ThirdPartyID',
-                    sprintf('Feature %s is not allowed for product %s.', $code, $shipment->productCode()->value),
+                    sprintf('Feature [%s] is not allowed for product [%s].', $code, $shipment->productCode()->value),
                 );
             }
         }
@@ -285,8 +306,8 @@ final readonly class ShipmentValidator
             'Value4' => $feature->Value4,
             'Value5' => $feature->Value5,
         ] as $property => $value) {
-            if ($value !== null && mb_strlen($value) > 50) {
-                $result->add('feature.value_too_long', $path.'.'.$property, $property.' may not exceed 50 characters.');
+            if ($value !== null && mb_strlen($value) > self::FEATURE_VALUE_MAX_LENGTH) {
+                $result->add('feature.value_too_long', $path.'.'.$property, sprintf('%s may not exceed %d characters.', $property, self::FEATURE_VALUE_MAX_LENGTH));
             }
         }
 
@@ -315,10 +336,6 @@ final readonly class ShipmentValidator
                 $this->requireValue($feature->Value3, $path.'.Value3', $result);
                 $this->requireValue($feature->Value4, $path.'.Value4', $result);
                 $this->requireDate($feature->Value5, $path.'.Value5', $result);
-                break;
-
-            case Features::DirectDelivery:
-                $this->requireValue($feature->Value1, $path.'.Value1', $result);
                 break;
 
             case Features::AdditionalInsurance:
@@ -354,11 +371,9 @@ final readonly class ShipmentValidator
                 $this->requireValue($feature->Value2, $path.'.Value2', $result);
                 break;
 
+            case Features::DirectDelivery:
             case Features::SenderNotification:
             case Features::PreferredDropLocation:
-                $this->requireValue($feature->Value1, $path.'.Value1', $result);
-                break;
-
             case Features::ShortStoragePeriod:
             case Features::PreferredTimeWindow:
                 $this->requireValue($feature->Value1, $path.'.Value1', $result);
@@ -399,8 +414,8 @@ final readonly class ShipmentValidator
             return false;
         }
 
-        if (preg_match(self::DATETIME_PATTERN, $value) !== 1 || ! PlcDateTime::isValid($value)) {
-            $result->add('shipment.datetime_format', $path, sprintf('%s must be a date in the format Y-m-d\\TH:i:s, e.g. 2026-12-09T13:00:00.', $path));
+        if (! PlcDateTime::isWireFormat($value)) {
+            $result->add('shipment.datetime_format', $path, sprintf('%s must be a date in the format Y-m-d\\TH:i:s, for example 2025-01-31T13:00:00.', $path));
 
             return false;
         }
@@ -477,7 +492,7 @@ final readonly class ShipmentValidator
         }
     }
 
-    /** @param list<string> $currencies */
+    /** @param  list<string>  $currencies */
     private function validateCustomsArticle(ColloArticleRow $article, string $path, array &$currencies, ValidationResult $result): void
     {
         // A missing ArticleName is already reported as article.required.
@@ -498,11 +513,12 @@ final readonly class ShipmentValidator
         }
 
         $hsTariff = $article->HSTariffNumber === null ? '' : (string) $article->HSTariffNumber;
-        if (! preg_match('/^\d{6,10}$/', $hsTariff)) {
+
+        if (preg_match('/^\d{6,10}$/', $hsTariff) !== 1) {
             $result->add('10079', $path.'.HSTariffNumber', 'HSTariffNumber must contain 6 to 10 digits.');
         }
 
-        if (! preg_match('/^[A-Z]{2}$/', strtoupper((string) $article->CountryOfOriginID))) {
+        if (preg_match('/^[A-Z]{2}$/', strtoupper((string) $article->CountryOfOriginID)) !== 1) {
             $result->add('10076', $path.'.CountryOfOriginID', 'CountryOfOriginID must be a two-letter ISO country code.');
         }
 
@@ -512,7 +528,7 @@ final readonly class ShipmentValidator
             $result->add('10097', $path.'.ValueOfGoodsPerUnit', 'ValueOfGoodsPerUnit must be greater than zero.');
         }
 
-        if (! preg_match('/^[A-Z]{3}$/', strtoupper((string) $article->CurrencyID))) {
+        if (preg_match('/^[A-Z]{3}$/', strtoupper((string) $article->CurrencyID)) !== 1) {
             $result->add('10076', $path.'.CurrencyID', 'CurrencyID must be a three-letter currency code.');
         } else {
             $currencies[] = strtoupper((string) $article->CurrencyID);
@@ -575,7 +591,7 @@ final readonly class ShipmentValidator
 
     private function requireCurrency(?string $value, string $path, ValidationResult $result): void
     {
-        if (! preg_match('/^[A-Z]{3}$/', strtoupper((string) $value))) {
+        if (preg_match('/^[A-Z]{3}$/', strtoupper((string) $value)) !== 1) {
             $result->add('feature.currency_required', $path, 'A three-letter currency code is required.');
         }
     }
@@ -591,7 +607,7 @@ final readonly class ShipmentValidator
         $date = DateTimeImmutable::createFromFormat('!Y-m-d', (string) $value);
 
         if ($date === false || $date->format('Y-m-d') !== $value) {
-            $result->add('feature.date_format', $path, 'A date in the format Y-m-d is required, e.g. 2025-01-31.');
+            $result->add('feature.date_format', $path, 'A date in the format Y-m-d is required, for example 2025-01-31.');
         }
     }
 

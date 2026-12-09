@@ -12,7 +12,7 @@ use Spatie\LaravelData\DataCollection;
 
 class CarrierServiceRow extends Data
 {
-    /** @param DataCollection<int, AdditionalInformationResult>|null $FeatureList */
+    /** @param  DataCollection<int, AdditionalInformationResult>|null  $FeatureList */
     public function __construct(
         public readonly ?string $ThirdPartyID,
         public readonly ?string $Name,

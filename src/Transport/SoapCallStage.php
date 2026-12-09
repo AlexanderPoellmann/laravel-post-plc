@@ -12,7 +12,12 @@ enum SoapCallStage
     /** The request has not been handed to the HTTP layer. */
     case NotSent;
 
-    /** The HTTP layer is sending the request or waiting for the answer. */
+    /**
+     * The HTTP layer is sending the request or waiting for the answer. A fault
+     * raised in this stage is treated like Failed; the case exists to separate
+     * a fault raised while the request is still being sent from one raised
+     * after sending ended.
+     */
     case Sending;
 
     /** The HTTP layer returned no answer; SoapClient raises the fault afterwards. */

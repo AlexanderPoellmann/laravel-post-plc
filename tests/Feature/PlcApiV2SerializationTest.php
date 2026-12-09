@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use AlexanderPoellmann\LaravelPostPlc\Classes\Address;
 use AlexanderPoellmann\LaravelPostPlc\Classes\Shipment;
-use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\FeatureRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PickupDateTimeWindowRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PickupOrderRow;
@@ -20,7 +19,7 @@ use AlexanderPoellmann\LaravelPostPlc\Support\PayloadNormalizer;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\ShipmentFixtures;
 
 it('serializes v2 shipment fields with exact PLC wire names', function (): void {
-    $configuration = new PlcConfiguration('test', '1', '2', '00000000-0000-0000-0000-00000000000a', false, 'https://plc.invalid', 'https://sandbox.invalid');
+    $configuration = testConfiguration();
     $recipient = (new Address)
         ->name('Recipient')
         ->street('Rochusmarkt 1')
@@ -49,9 +48,9 @@ it('serializes v2 shipment fields with exact PLC wire names', function (): void 
 
     $payload = PayloadNormalizer::request($shipment);
 
-    expect($payload)->toHaveKey('OrgUnitGuid', '00000000-0000-0000-0000-00000000000a')
+    expect($payload)->toHaveKey('OrgUnitGuid', TEST_ORG_UNIT_GUID)
         ->and($payload)->not->toHaveKey('OrgUnitGUID')
-        ->and($shipment->toArray())->toHaveKey('OrgUnitGuid', '00000000-0000-0000-0000-00000000000a')
+        ->and($shipment->toArray())->toHaveKey('OrgUnitGuid', TEST_ORG_UNIT_GUID)
         ->and($shipment->toArray())->not->toHaveKey('OrgUnitGUID')
         ->and($payload['OUImporterAddress']['CustomsDutyAccountNumber'])->toBe('DUTY-1')
         ->and($payload['RefBarcodeType'])->toBe('C')
@@ -96,12 +95,12 @@ it('serializes unknown shipment and feature codes without enum coercion', functi
 
 it('serializes groupage requests with canonical product codes and row envelopes', function (): void {
     $request = new BuildGroupageShipmentRequest(
-        '1', '2', '00000000-0000-0000-0000-00000000000a',
+        TEST_CLIENT_ID, TEST_ORG_UNIT_ID, TEST_ORG_UNIT_GUID,
         new ShipmentGroupageBuildingRow('DE', '4', ['TRACK-1', 'TRACK-2']),
     );
 
     expect(PayloadNormalizer::request($request))->toBe([
-        'clientID' => '1', 'orgUnitID' => '2', 'orgUnitGuid' => '00000000-0000-0000-0000-00000000000a',
+        'clientID' => TEST_CLIENT_ID, 'orgUnitID' => TEST_ORG_UNIT_ID, 'orgUnitGuid' => TEST_ORG_UNIT_GUID,
         'row' => ['DestinationCountryID' => 'DE', 'DeliveryServiceThirdPartyID' => '04', 'ColloIdentCodeList' => ['TRACK-1', 'TRACK-2']],
     ]);
 });

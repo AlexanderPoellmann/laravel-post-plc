@@ -5,7 +5,6 @@ declare(strict_types=1);
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\BuildGroupageShipmentResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CancelPickupOrderResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CarrierServiceRow;
-use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloCodeRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CompleteGroupageShipmentResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ErrorRow;
@@ -21,7 +20,6 @@ use AlexanderPoellmann\LaravelPostPlc\Enums\CustomsOptions;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Enums\Units;
-use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServicesResolver;
 use AlexanderPoellmann\LaravelPostPlc\Shipping\PostPlcShippingAdapter;
@@ -34,26 +32,6 @@ use AlexanderPoellmann\Shipping\Data\Parcel;
 use AlexanderPoellmann\Shipping\Data\Shipment;
 use Spatie\LaravelData\Data;
 
-/** The SOAP body's first child of a fixture envelope, in a document of its own. */
-function responseFixtureBody(string $path): DOMDocument
-{
-    $envelope = new DOMDocument;
-    $envelope->load(CapturingSoapClient::fixtures().'/'.$path);
-
-    $body = $envelope->getElementsByTagNameNS('http://schemas.xmlsoap.org/soap/envelope/', 'Body')->item(0);
-
-    foreach ($body?->childNodes ?? [] as $child) {
-        if ($child instanceof DOMElement) {
-            $document = new DOMDocument;
-            $document->appendChild($document->importNode($child, true));
-
-            return $document;
-        }
-    }
-
-    throw new LogicException("{$path} has an empty SOAP body.");
-}
-
 function hydrateResponseFixture(ServiceMethods $method, string $path): Data
 {
     PlcSoapFake::install()->respondWithFixture($path);
@@ -64,23 +42,8 @@ function hydrateResponseFixture(ServiceMethods $method, string $path): Data
     return $client->toObject();
 }
 
-/**
- * @param  iterable<ColloCodeRow>  $codes
- * @return list<array{0: string, 1: int|string, 2: ?string}>
- */
-function colloCodes(iterable $codes): array
-{
-    $result = [];
-
-    foreach ($codes as $code) {
-        $result[] = [$code->Code, $code->NumberTypeID, $code->OUCarrierThirdPartyID];
-    }
-
-    return $result;
-}
-
-it('keeps every response fixture valid against the PLC schema', function (string $path): void {
-    $errors = WireContract::schemaErrors(responseFixtureBody($path));
+it('validates every response fixture against the PLC schema', function (string $path): void {
+    $errors = WireContract::schemaErrors(WireContract::fixtureBody($path));
 
     expect($errors)->toBe([], "{$path}:\n".implode("\n", $errors));
 })->with([
@@ -104,13 +67,13 @@ it('keeps every response fixture valid against the PLC schema', function (string
     'responses/ImportAddress.xml',
 ]);
 
-it('hydrates every parcel and collo code of Post\'s ImportShipment sample', function (): void {
+it('hydrates every parcel and collo code of the ImportShipment sample', function (): void {
     $result = hydrateResponseFixture(ServiceMethods::ImportShipment, 'samples/result.txt');
 
     expect($result)->toBeInstanceOf(ImportShipmentResult::class)
         ->and($result->ImportShipmentResult)->toHaveCount(2)
-        ->and(colloCodes($result->ImportShipmentResult[0]->ColloCodeList))->toBe([['1000000500113230110301', 213, 'OEPAG-DEF']])
-        ->and(colloCodes($result->ImportShipmentResult[1]->ColloCodeList))->toBe([['1000000500113240110308', 213, 'OEPAG-DEF']])
+        ->and(WireContract::codeRows($result->ImportShipmentResult[0]->ColloCodeList))->toBe([['1000000500113230110301', 213, 'OEPAG-DEF']])
+        ->and(WireContract::codeRows($result->ImportShipmentResult[1]->ColloCodeList))->toBe([['1000000500113240110308', 213, 'OEPAG-DEF']])
         ->and($result->ImportShipmentResult[0]->Weight)->toBe(17.0)
         ->and($result->ImportShipmentResult[1]->Weight)->toBe(5.0)
         ->and($result->ImportShipmentResult[0]->ColloArticleList)->toBeNull()
@@ -120,7 +83,7 @@ it('hydrates every parcel and collo code of Post\'s ImportShipment sample', func
         ->and($result->errorCode)->toBeNull();
 });
 
-it('returns one tracking number per parcel of Post\'s ImportShipment sample from the shipping adapter', function (): void {
+it('returns one tracking number per parcel of the ImportShipment sample from the shipping adapter', function (): void {
     PlcSoapFake::install()->respondWithFixture('samples/result.txt');
 
     $result = app(PostPlcShippingAdapter::class)
@@ -153,7 +116,7 @@ it('hydrates a single parcel with a single code and article', function (ServiceM
     /** @var ColloRow $parcel */
     $parcel = $result->{$property}[0];
 
-    expect(colloCodes($parcel->ColloCodeList))->toBe([['1000000000000000000011', 213, 'OEPAG-DEF']])
+    expect(WireContract::codeRows($parcel->ColloCodeList))->toBe([['1000000000000000000011', 213, 'OEPAG-DEF']])
         ->and([$parcel->Weight, $parcel->Length, $parcel->Width, $parcel->Height])->toBe([1.2, 30, 20, 10])
         ->and($parcel->ColloArticleList)->toHaveCount(1)
         ->and($parcel->ColloArticleList[0]->ArticleName)->toBe('Musterartikel 1')
@@ -175,11 +138,11 @@ it('hydrates several parcels with several codes and articles', function (Service
 
     expect($result)->toBeInstanceOf($class)
         ->and($result->{$property})->toHaveCount(2)
-        ->and(colloCodes($result->{$property}[0]->ColloCodeList))->toBe([
+        ->and(WireContract::codeRows($result->{$property}[0]->ColloCodeList))->toBe([
             ['1000000000000000000021', 213, 'OEPAG-DEF'],
             ['CC000000021AT', 1, 'OEPAG-DEF'],
         ])
-        ->and(colloCodes($result->{$property}[1]->ColloCodeList))->toBe([
+        ->and(WireContract::codeRows($result->{$property}[1]->ColloCodeList))->toBe([
             ['1000000000000000000022', 213, 'OEPAG-DEF'],
             ['CC000000022AT', 1, 'OEPAG-DEF'],
         ])
@@ -196,7 +159,7 @@ it('hydrates a CompleteGroupageShipment parcel with a single code', function ():
     $result = hydrateResponseFixture(ServiceMethods::CompleteGroupageShipment, 'responses/CompleteGroupageShipment.single.xml');
 
     expect($result)->toBeInstanceOf(CompleteGroupageShipmentResult::class)
-        ->and(colloCodes($result->CompleteGroupageShipmentResult->ColloCodeList))->toBe([['1000000000000000000031', 213, 'OEPAG-DEF']])
+        ->and(WireContract::codeRows($result->CompleteGroupageShipmentResult->ColloCodeList))->toBe([['1000000000000000000031', 213, 'OEPAG-DEF']])
         ->and($result->CompleteGroupageShipmentResult->Weight)->toBe(12.5)
         ->and($result->CompleteGroupageShipmentResult->ColloArticleList)->toBeNull()
         ->and($result->labelData)->toBe('JVBERi0xLjQK');
@@ -206,7 +169,7 @@ it('hydrates a CompleteGroupageShipment parcel with several codes and articles',
     $result = hydrateResponseFixture(ServiceMethods::CompleteGroupageShipment, 'responses/CompleteGroupageShipment.list.xml');
 
     expect($result)->toBeInstanceOf(CompleteGroupageShipmentResult::class)
-        ->and(colloCodes($result->CompleteGroupageShipmentResult->ColloCodeList))->toBe([
+        ->and(WireContract::codeRows($result->CompleteGroupageShipmentResult->ColloCodeList))->toBe([
             ['1000000000000000000041', 213, 'OEPAG-DEF'],
             ['CC000000041AT', 1, null],
         ])
@@ -248,7 +211,7 @@ it('hydrates CarrierServiceRow feature lists of one and several items', function
     PlcSoapFake::install()->respondWithFixture($path);
 
     $client = app(LaravelPostPlc::class);
-    $client->request(ServiceMethods::GetAllowedServicesForCountry, ['clientID' => '123456', 'orgUnitID' => '654321', 'orgUnitGuid' => '00000000-0000-0000-0000-000000000001', 'countryList' => ['DE']]);
+    $client->request(ServiceMethods::GetAllowedServicesForCountry, ['clientID' => TEST_CLIENT_ID, 'orgUnitID' => TEST_ORG_UNIT_ID, 'orgUnitGuid' => TEST_ORG_UNIT_GUID, 'countryList' => ['DE']]);
 
     // With SOAP_SINGLE_ELEMENT_ARRAYS a single row arrives as a one-element list as well.
     $rows = $client->toArray()['GetAllowedServicesForCountryResult']['CarrierServiceRow'];
@@ -283,27 +246,24 @@ it('receives a list with one item as a one-element array', function (): void {
         ->and($response->trackingCodes())->toBe(['1000000000000000000011']);
 });
 
-it('keeps Post\'s answer when a created shipment cannot be hydrated', function (): void {
+it('keeps the response when a created shipment cannot be hydrated', function (): void {
     $sample = (string) file_get_contents(CapturingSoapClient::fixtures().'/samples/result.txt');
     $broken = preg_replace('#<NumberTypeID>213</NumberTypeID>#', '<NumberTypeID i:nil="true"/>', $sample, 1);
     PlcSoapFake::install()->respondWith((string) $broken);
 
-    try {
-        app(PostPlcShippingAdapter::class)
-            ->forProduct(PostProductCodes::PaketOesterreich)
-            ->createShipment(new Shipment(
-                sender: new Address('Musterabsender GmbH', 'Musterstraße', '1010', 'Wien', 'AT', houseNumber: '1', email: 'versand@example.com'),
-                recipient: new Address('Musterempfänger', 'Musterstraße', '1030', 'Wien', 'AT', houseNumber: '2', phone: '+43 1 0000000'),
-                parcels: [new Parcel(17000), new Parcel(5000)],
-                reference: 'ORDER-1',
-            ));
-        test()->fail('Expected a PlcResponseException.');
-    } catch (PlcResponseException $exception) {
-        expect($exception->method)->toBe(ServiceMethods::ImportShipment)
-            ->and($exception->trackingCodes)->toBe(['1000000500113230110301', '1000000500113240110308'])
-            ->and($exception->response->result->pdfData)->toBe('JVBERi0xLjQK')
-            ->and($exception->response->location)->toBe('https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure');
-    }
+    $exception = expectPlcResponseException(fn () => app(PostPlcShippingAdapter::class)
+        ->forProduct(PostProductCodes::PaketOesterreich)
+        ->createShipment(new Shipment(
+            sender: new Address('Musterabsender GmbH', 'Musterstraße', '1010', 'Wien', 'AT', houseNumber: '1', email: 'versand@example.com'),
+            recipient: new Address('Musterempfänger', 'Musterstraße', '1030', 'Wien', 'AT', houseNumber: '2', phone: '+43 1 0000000'),
+            parcels: [new Parcel(17000), new Parcel(5000)],
+            reference: 'ORDER-1',
+        )));
+
+    expect($exception->method)->toBe(ServiceMethods::ImportShipment)
+        ->and($exception->trackingCodes)->toBe(['1000000500113230110301', '1000000500113240110308'])
+        ->and($exception->response->result->pdfData)->toBe('JVBERi0xLjQK')
+        ->and($exception->response->location)->toBe('https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure');
 });
 
 /** Send $method through the package's SOAP transport, answer with the fixture and hydrate the answer with toObject(). */
@@ -312,12 +272,12 @@ function hydrateOperationFixture(ServiceMethods $method, string $path): Data
     PlcSoapFake::install()->respondWithFixture($path);
 
     $client = app(LaravelPostPlc::class);
-    $client->request($method, ['clientID' => '123456', 'orgUnitID' => '654321', 'orgUnitGuid' => '00000000-0000-0000-0000-000000000001']);
+    $client->request($method, ['clientID' => TEST_CLIENT_ID, 'orgUnitID' => TEST_ORG_UNIT_ID, 'orgUnitGuid' => TEST_ORG_UNIT_GUID]);
 
     return $client->toObject();
 }
 
-it('hydrates the PerformEndOfDaySelect answer with an errorList of one and several ErrorRows', function (string $path, ?string $document, array $errors): void {
+it('hydrates the PerformEndOfDaySelect response with an errorList of one and several ErrorRows', function (string $path, ?string $document, array $errors): void {
     $result = hydrateOperationFixture(ServiceMethods::PerformEndOfDaySelect, $path);
 
     expect($result)->toBeInstanceOf(PerformEndOfDaySelectResult::class)
@@ -336,7 +296,7 @@ it('hydrates the PerformEndOfDaySelect answer with an errorList of one and sever
     ]],
 ]);
 
-it('hydrates the answers that carry at most a result string and an error', function (ServiceMethods $method, string $path, string $class, array $expected): void {
+it('hydrates the responses that carry at most a result string and an error', function (ServiceMethods $method, string $path, string $class, array $expected): void {
     $result = hydrateOperationFixture($method, $path);
 
     expect($result)->toBeInstanceOf($class)

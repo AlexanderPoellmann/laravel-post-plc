@@ -13,7 +13,7 @@ use Spatie\LaravelData\DataCollection;
 /** Post's answer to GetAvailableTimeWindowsForPickupOrder (GetAvailableTimeWindowsForPickupOrderResponse). */
 class GetAvailableTimeWindowsForPickupOrderResult extends Data
 {
-    /** @param DataCollection<int, PickupDateTimeWindowRow>|null $GetAvailableTimeWindowsForPickupOrderResult */
+    /** @param  DataCollection<int, PickupDateTimeWindowRow>|null  $GetAvailableTimeWindowsForPickupOrderResult */
     public function __construct(
         #[WithCast(SoapCollectionCast::class, 'PickupDateTimeWindowRow')]
         #[DataCollectionOf(PickupDateTimeWindowRow::class)]

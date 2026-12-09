@@ -38,8 +38,9 @@ enum ServiceMethods: string
     }
 
     /**
-     * Whether the operation only reads from Post and changes nothing there,
-     * so that a call Post refused can be sent again without a side effect.
+     * Whether the operation only reads from PLC and changes nothing there,
+     * so that a call with an `Unknown` outcome can be resent without a side
+     * effect.
      */
     public function isReadOnly(): bool
     {

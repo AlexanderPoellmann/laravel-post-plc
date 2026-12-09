@@ -23,13 +23,13 @@ abstract class TestCase extends Orchestra
 
     protected function defineEnvironment($app): void
     {
-        $app['config']->set('post-plc.client_id', '123456');
-        $app['config']->set('post-plc.org_unit_id', '654321');
-        $app['config']->set('post-plc.org_unit_guid', '00000000-0000-0000-0000-000000000001');
-        $app['config']->set('post-plc.identifier', 'PLC Tests');
+        $app['config']->set('post-plc.client_id', \TEST_CLIENT_ID);
+        $app['config']->set('post-plc.org_unit_id', \TEST_ORG_UNIT_ID);
+        $app['config']->set('post-plc.org_unit_guid', \TEST_ORG_UNIT_GUID);
+        $app['config']->set('post-plc.identifier', \TEST_IDENTIFIER);
         $app['config']->set('post-plc.sandbox', true);
 
-        // The default transport would send real requests to Post's sandbox.
+        // The default transport would send real requests to the PLC sandbox; this factory throws a LogicException instead.
         $app->instance(SoapClientFactory::class, new class implements SoapClientFactory
         {
             public function make(string $wsdl, string $location): SoapClient

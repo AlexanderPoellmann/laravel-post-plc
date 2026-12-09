@@ -76,7 +76,7 @@ final readonly class ServicePolicy
             disabledProducts: self::stringList("{$key}.disabled_products", $config['disabled_products'] ?? []),
             disabledFeatures: self::featureMap("{$key}.disabled_features", $config['disabled_features'] ?? []),
             preferredProducts: self::stringMap("{$key}.preferred_products", $config['preferred_products'] ?? []),
-            fallbackProduct: $fallbackProduct === '' ? null : $fallbackProduct,
+            fallbackProduct: ConfigValue::isBlank($fallbackProduct) ? null : $fallbackProduct,
         );
     }
 

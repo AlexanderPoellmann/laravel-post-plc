@@ -47,4 +47,4 @@ In a clone of the repository:
        ->writeTo('resources/wsdl');
    ```
 
-   Compare the sandbox set the same way (`WsdlDocumentSet::download(<sandbox URL>)->withNormalisedHost()->differencesTo(...)`), update the download date above, and run `vendor/bin/pest tests/Contract`.
+   Compare the sandbox set the same way (`WsdlDocumentSet::download(<sandbox URL>)->withNormalizedHost()->differencesTo(...)`), update the download date above, and run `vendor/bin/pest tests/Contract`.

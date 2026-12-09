@@ -6,7 +6,7 @@ namespace AlexanderPoellmann\LaravelPostPlc\Transport;
 
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Support\PayloadNormalizer;
-use DOMDocument;
+use AlexanderPoellmann\LaravelPostPlc\Support\XmlDocument;
 use DOMElement;
 use SplObjectStorage;
 use Throwable;
@@ -21,8 +21,8 @@ final readonly class PlcResponse
     /**
      * @param  string  $location  the service address the request was sent to
      * @param  mixed  $result  what SoapClient returned, usually a stdClass tree; null when the answer could not be decoded
-     * @param  string|null  $requestXml  the SOAP request, when tracing is enabled
-     * @param  string|null  $responseXml  the SOAP response, when tracing is enabled, and always when the answer could not be decoded
+     * @param  ?string  $requestXml  the SOAP request, when tracing is enabled
+     * @param  ?string  $responseXml  the SOAP response, when tracing is enabled, and always when the answer could not be decoded
      */
     public function __construct(
         public ServiceMethods $method,
@@ -105,17 +105,9 @@ final readonly class PlcResponse
     /** @return list<string> */
     private static function trackingCodesFromXml(string $xml): array
     {
-        $document = new DOMDocument;
-        $previous = libxml_use_internal_errors(true);
+        $document = XmlDocument::parse($xml);
 
-        try {
-            $parsed = $document->loadXML($xml, LIBXML_NONET);
-        } finally {
-            libxml_clear_errors();
-            libxml_use_internal_errors($previous);
-        }
-
-        if ($parsed) {
+        if ($document !== null) {
             $codes = [];
 
             foreach ($document->getElementsByTagName('*') as $element) {

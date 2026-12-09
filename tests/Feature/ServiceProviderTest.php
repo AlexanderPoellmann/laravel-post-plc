@@ -40,7 +40,6 @@ it('shares the client within a scope and discards response state between scopes'
 });
 
 it('loads package config and registers package services', function (): void {
-    // The test case replaces the SoapClientFactory with one that refuses to build clients.
     expect(app(SoapClientFactory::class))->not->toBeInstanceOf(DefaultSoapClientFactory::class);
     app()->register(LaravelPostPlcServiceProvider::class, force: true);
 
@@ -58,12 +57,12 @@ it('loads package config and registers package services', function (): void {
         ->and(app(ReturnLabelService::class))->toBeInstanceOf(ReturnLabelService::class);
 });
 
-it('refuses to build a real SoapClient in tests that do not fake the transport', function (): void {
+it('rejects building a real SoapClient in tests that do not fake the transport', function (): void {
     expect(fn () => app(LaravelPostPlc::class)->request(ServiceMethods::PerformEndOfDay, []))
         ->toThrow(LogicException::class, 'Tests must fake the PLC transport');
 });
 
-it('keeps the legacy services configuration as a fallback', function (): void {
+it('falls back to the legacy services configuration', function (): void {
     config()->set('post-plc.client_id', null);
     config()->set('post-plc.org_unit_id', null);
     config()->set('post-plc.org_unit_guid', null);
@@ -91,8 +90,8 @@ it('identifies cached capabilities by the service address', function (): void {
 
     expect($configuration->cacheIdentity())->toBe(hash('sha256', implode('|', [
         'https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure',
-        '123456',
-        '654321',
-        '00000000-0000-0000-0000-000000000001',
+        TEST_CLIENT_ID,
+        TEST_ORG_UNIT_ID,
+        TEST_ORG_UNIT_GUID,
     ])));
 });

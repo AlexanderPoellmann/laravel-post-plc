@@ -98,7 +98,7 @@ final class WsdlDocumentSet
      * Replace the production or sandbox endpoint base URL with a placeholder, so
      * sets from different hosts can be compared.
      */
-    public function withNormalisedHost(): self
+    public function withNormalizedHost(): self
     {
         return new self(
             array_map(

@@ -21,7 +21,7 @@ use AlexanderPoellmann\Shipping\Data\Parcel;
 use AlexanderPoellmann\Shipping\Data\Shipment;
 use PHPUnit\Framework\AssertionFailedError;
 
-it('answers every call with the same response and records the calls', function (): void {
+it('responds to every call with the same response and records the calls', function (): void {
     $fake = (new FakePlcTransport)->responding(['pdfData' => 'JVBERi0xLjQK']);
 
     $first = $fake->call('https://plc.example.com/secure', ServiceMethods::ImportShipment, ['row' => ['Number' => 'ORDER-1']]);
@@ -38,7 +38,7 @@ it('answers every call with the same response and records the calls', function (
         ]);
 });
 
-it('answers calls from a sequence and throws when it is exhausted', function (): void {
+it('responds to calls from a sequence and throws when it is exhausted', function (): void {
     $fake = (new FakePlcTransport)->sequence(['errorCode' => null], (object) ['pdfData' => 'x']);
 
     expect($fake->call('l', ServiceMethods::ImportShipment, [])->result)->toBe(['errorCode' => null])
@@ -116,9 +116,7 @@ it('fakes the transport for the facade and every container-resolved service', fu
 
 it('reaches the clients and services resolved before LaravelPostPlc::fake()', function (): void {
     config()->set('post-plc.profiles.store-b', [
-        'client_id' => '223456',
-        'org_unit_id' => '754321',
-        'org_unit_guid' => '00000000-0000-0000-0000-000000000002',
+        ...STORE_B_CREDENTIALS,
         'sandbox' => true,
     ]);
     $adapter = app(PostPlcShippingAdapter::class)->forProduct(PostProductCodes::PaketOesterreich);
@@ -141,7 +139,7 @@ it('reaches the clients and services resolved before LaravelPostPlc::fake()', fu
     $fake->assertSent(ServiceMethods::PerformEndOfDay, static fn (array $payload): bool => $payload === []);
 });
 
-it('keeps a transport that was passed to the client explicitly', function (): void {
+it('uses a transport that was passed to the client explicitly', function (): void {
     $explicit = new FakePlcTransport(['errorCode' => null]);
     $client = new LaravelPostPlc(transport: $explicit);
 

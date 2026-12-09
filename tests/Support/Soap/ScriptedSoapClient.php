@@ -20,8 +20,8 @@ final class ScriptedSoapClient extends SoapClient
 
     public ?string $lastResponse = null;
 
-    /** @param Closure(string, array<mixed>): mixed $answer */
-    public function __construct(private readonly Closure $answer)
+    /** @param  Closure(string, array<mixed>): mixed  $respond */
+    public function __construct(private readonly Closure $respond)
     {
         parent::__construct(null, ['location' => 'http://127.0.0.1:9/', 'uri' => 'http://post.ondot.at']);
     }
@@ -37,7 +37,7 @@ final class ScriptedSoapClient extends SoapClient
         $this->lastRequest = "<request>{$name}</request>";
         $this->lastResponse = "<response>{$name}</response>";
 
-        return ($this->answer)($name, $args);
+        return ($this->respond)($name, $args);
     }
 
     public function __getLastRequest(): ?string

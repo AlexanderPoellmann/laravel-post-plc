@@ -5,18 +5,15 @@ declare(strict_types=1);
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CancelShipmentResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CancelShipmentsResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CarrierServiceRow;
-use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloCodeRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\GetAllowedServicesForCountryResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\GetAvailableTimeWindowsForPickupOrderResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PickupDateTimeWindowRow;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PlcCallOutcome;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
-use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServicesResolver;
 use AlexanderPoellmann\LaravelPostPlc\Shipping\PostPlcShippingAdapter;
-use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\CapturingSoapClient;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\ContractData;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\PlcSoapFake;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\WireContract;
@@ -29,41 +26,6 @@ use AlexanderPoellmann\Shipping\Data\Shipment;
  * tests/Fixtures/plc/sandbox/README.md.
  */
 
-/** The SOAP body's first child of a sandbox fixture, in a document of its own. */
-function sandboxBody(string $file): DOMDocument
-{
-    $envelope = new DOMDocument;
-    $envelope->load(CapturingSoapClient::fixtures().'/sandbox/'.$file);
-
-    $body = $envelope->getElementsByTagNameNS('http://schemas.xmlsoap.org/soap/envelope/', 'Body')->item(0);
-
-    foreach ($body?->childNodes ?? [] as $child) {
-        if ($child instanceof DOMElement) {
-            $document = new DOMDocument;
-            $document->appendChild($document->importNode($child, true));
-
-            return $document;
-        }
-    }
-
-    throw new LogicException("{$file} has an empty SOAP body.");
-}
-
-/**
- * @param  iterable<ColloCodeRow>|null  $codes
- * @return list<array{0: string, 1: int|string, 2: ?string}>
- */
-function sandboxCodes(?iterable $codes): array
-{
-    $result = [];
-
-    foreach ($codes ?? [] as $code) {
-        $result[] = [$code->Code, $code->NumberTypeID, $code->OUCarrierThirdPartyID];
-    }
-
-    return $result;
-}
-
 function sandboxImport(string $call): ImportShipmentResult
 {
     PlcSoapFake::install()->respondWithFixture("sandbox/{$call}.response.xml");
@@ -75,7 +37,7 @@ function sandboxImport(string $call): ImportShipmentResult
     return $client->toObject();
 }
 
-/** @param list<int> $grams */
+/** @param  list<int>  $grams */
 function sandboxAdapterShipment(string $product, string $country, array $grams): mixed
 {
     $recipient = $country === 'DE'
@@ -117,14 +79,14 @@ dataset('sandbox responses', [
     '19-CancelShipments-e2',
 ]);
 
-it('keeps every sandbox response valid against the PLC schema', function (string $call): void {
-    $errors = WireContract::schemaErrors(sandboxBody("{$call}.response.xml"));
+it('validates every sandbox response against the PLC schema', function (string $call): void {
+    $errors = WireContract::schemaErrors(WireContract::fixtureBody("sandbox/{$call}.response.xml"));
 
     expect($errors)->toBe([], "{$call}:\n".implode("\n", $errors));
 })->with('sandbox responses');
 
-it('keeps every sandbox request valid against the PLC schema, except the space-separated date', function (string $call): void {
-    $errors = WireContract::schemaErrors(sandboxBody("{$call}.request.xml"));
+it('validates every sandbox request against the PLC schema, except the space-separated date', function (string $call): void {
+    $errors = WireContract::schemaErrors(WireContract::fixtureBody("sandbox/{$call}.request.xml"));
 
     if ($call === '05-ImportShipment-dates-space') {
         expect(implode("\n", $errors))->toContain('ShippingDateTimeFrom')->toContain('xs:dateTime');
@@ -159,7 +121,7 @@ it('keeps every sandbox request valid against the PLC schema, except the space-s
     '19-CancelShipments-e2',
 ]);
 
-it('reads the allowed services Post returns for AT and DE', function (string $country, string $call, array $expected): void {
+it('reads the allowed services PLC returns for AT and DE', function (string $country, string $call, array $expected): void {
     config()->set('post-plc.capabilities.cache.enabled', false);
     PlcSoapFake::install()->respondWithFixture("sandbox/{$call}.response.xml");
 
@@ -186,11 +148,11 @@ it('reads the allowed services Post returns for AT and DE', function (string $co
     ]],
 ]);
 
-it('hydrates every sandbox CarrierServiceRow through toObject()', function (string $call, array $expected): void {
+it('hydrates every sandbox CarrierServiceRow with toObject()', function (string $call, array $expected): void {
     PlcSoapFake::install()->respondWithFixture("sandbox/{$call}.response.xml");
 
     $client = app(LaravelPostPlc::class);
-    $client->request(ServiceMethods::GetAllowedServicesForCountry, ['clientID' => '123456', 'orgUnitID' => '654321', 'orgUnitGuid' => '00000000-0000-0000-0000-000000000001', 'countryList' => ['AT']]);
+    $client->request(ServiceMethods::GetAllowedServicesForCountry, ['clientID' => TEST_CLIENT_ID, 'orgUnitID' => TEST_ORG_UNIT_ID, 'orgUnitGuid' => TEST_ORG_UNIT_GUID, 'countryList' => ['AT']]);
     $result = $client->toObject();
 
     expect($result)->toBeInstanceOf(GetAllowedServicesForCountryResult::class)
@@ -230,7 +192,7 @@ it('hydrates the parcels and codes of each created sandbox shipment', function (
         expect($parcel->Weight)->toBe($weight)
             ->and([$parcel->Length, $parcel->Width, $parcel->Height])->toBe([null, null, null])
             ->and($parcel->ColloArticleList)->toBeNull()
-            ->and(sandboxCodes($parcel->ColloCodeList))->toBe($codes);
+            ->and(WireContract::codeRows($parcel->ColloCodeList))->toBe($codes);
     }
 })->with([
     '3: one parcel' => ['03-ImportShipment-at-1-parcel', [
@@ -278,41 +240,38 @@ it('returns the sandbox shipments through the shipping adapter', function (strin
     '9' => ['09-ImportShipment-return-label', '28', 'AT', [1200], ['1000000000000070710100']],
 ]);
 
-it('classifies the sandbox errorCode answer for an invalid product as rejected', function (): void {
+it('classifies the sandbox errorCode response for an invalid product as rejected', function (): void {
     PlcSoapFake::install()->respondWithFixture('sandbox/08-ImportShipment-invalid-product.response.xml');
 
-    try {
-        sandboxAdapterShipment('999', 'AT', [1200]);
-        test()->fail('Expected a PlcRequestException.');
-    } catch (PlcRequestException $exception) {
-        expect($exception->method)->toBe(ServiceMethods::ImportShipment)
-            ->and($exception->errorCode)->toBe('SN#10035')
-            ->and($exception->errorMessage)->toBe('Es wurde kein korrektes Produkt gewählt.')
-            ->and($exception->outcome)->toBe(PlcCallOutcome::Rejected)
-            ->and($exception->mayHaveCreatedShipment())->toBeFalse()
-            ->and($exception->response?->trackingCodes())->toBe([]);
-    }
+    $exception = expectPlcRequestException(fn () => sandboxAdapterShipment('999', 'AT', [1200]));
+
+    expect($exception->method)->toBe(ServiceMethods::ImportShipment)
+        ->and($exception->errorCode)->toBe('SN#10035')
+        ->and($exception->errorMessage)->toBe('Es wurde kein korrektes Produkt gewählt.')
+        ->and($exception->outcome)->toBe(PlcCallOutcome::Rejected)
+        ->and($exception->mayHaveCreatedShipment())->toBeFalse()
+        ->and($exception->response?->trackingCodes())->toBe([]);
 });
 
-it('hydrates the sandbox errorCode answer, which carries a parcel without codes and an error label', function (): void {
+it('hydrates the sandbox errorCode response with a parcel without codes and an error label', function (): void {
     $result = sandboxImport('08-ImportShipment-invalid-product');
 
     expect($result->errorCode)->toBe('SN#10035')
         ->and($result->ImportShipmentResult)->toHaveCount(1)
         ->and($result->ImportShipmentResult[0]->Weight)->toBe(1.2)
-        ->and(sandboxCodes($result->ImportShipmentResult[0]->ColloCodeList))->toBe([])
+        ->and(WireContract::codeRows($result->ImportShipmentResult[0]->ColloCodeList))->toBe([])
         ->and($result->pdfData)->toBe('JVBERi0xLjQK')
         ->and($result->shipmentDocuments)->toBeNull();
 });
 
-it('hydrates the sandbox errorCode answers that left an error record under a shipment number', function (string $call): void {
+it('hydrates the sandbox errorCode responses that left an error record under a shipment number', function (string $call): void {
     $result = sandboxImport($call);
 
     expect($result->errorCode)->toBe('SN#10035')
         ->and($result->errorMessage)->toBe('Es wurde kein korrektes Produkt gewählt.')
         ->and($result->ImportShipmentResult)->toHaveCount(1)
         ->and($result->ImportShipmentResult[0]->Weight)->toBe(1.2)
-        ->and(sandboxCodes($result->ImportShipmentResult[0]->ColloCodeList))->toBe([])
+        ->and(WireContract::codeRows($result->ImportShipmentResult[0]->ColloCodeList))->toBe([])
         ->and($result->pdfData)->toBe('JVBERi0xLjQK')
         ->and($result->zplLabelData)->toBeNull()
         ->and($result->shipmentDocuments)->toBeNull();
@@ -324,24 +283,20 @@ it('hydrates the sandbox errorCode answers that left an error record under a shi
 it('classifies the sandbox SOAP fault for a space-separated date as rejected', function (): void {
     PlcSoapFake::install()->respondWithFixture('sandbox/05-ImportShipment-dates-space.response.xml');
 
-    try {
-        app(LaravelPostPlc::class)->request(ServiceMethods::ImportShipment, ContractData::minimalShipment(), asRow: true);
-        test()->fail('Expected a PlcRequestException.');
-    } catch (PlcRequestException $exception) {
-        expect($exception->getPrevious())->toBeInstanceOf(SoapFault::class)
-            ->and($exception->errorCode)->toEndWith('DeserializationFailed')
-            ->and($exception->errorMessage)->toContain("The value '2026-12-10 13:00:00' cannot be parsed as the type 'DateTime'")
-            // WCF's dispatcher refused the message before the operation ran: nothing was created.
-            ->and($exception->outcome)->toBe(PlcCallOutcome::Rejected)
-            ->and($exception->mayHaveCreatedShipment())->toBeFalse();
-    }
+    $exception = expectPlcRequestException(fn () => app(LaravelPostPlc::class)->request(ServiceMethods::ImportShipment, ContractData::minimalShipment(), asRow: true));
+
+    expect($exception->getPrevious())->toBeInstanceOf(SoapFault::class)
+        ->and($exception->errorCode)->toEndWith('DeserializationFailed')
+        ->and($exception->errorMessage)->toContain("The value '2026-12-10 13:00:00' cannot be parsed as the type 'DateTime'")
+        ->and($exception->outcome)->toBe(PlcCallOutcome::Rejected)
+        ->and($exception->mayHaveCreatedShipment())->toBeFalse();
 });
 
-it('hydrates the sandbox pickup time windows through toObject()', function (): void {
+it('hydrates the sandbox pickup time windows with toObject()', function (): void {
     PlcSoapFake::install()->respondWithFixture('sandbox/10-GetAvailableTimeWindowsForPickupOrder-shipper.response.xml');
 
     $client = app(LaravelPostPlc::class);
-    $client->request(ServiceMethods::GetAvailableTimeWindowsForPickupOrder, ['clientID' => '123456', 'orgUnitID' => '654321', 'orgUnitGuid' => '00000000-0000-0000-0000-000000000001', 'pickupAddressRow' => ContractData::minimalAddress()]);
+    $client->request(ServiceMethods::GetAvailableTimeWindowsForPickupOrder, ['clientID' => TEST_CLIENT_ID, 'orgUnitID' => TEST_ORG_UNIT_ID, 'orgUnitGuid' => TEST_ORG_UNIT_GUID, 'pickupAddressRow' => ContractData::minimalAddress()]);
     $result = $client->toObject();
 
     expect($result)->toBeInstanceOf(GetAvailableTimeWindowsForPickupOrderResult::class)
@@ -363,18 +318,18 @@ it('hydrates the sandbox pickup time windows through toObject()', function (): v
         ->and($result->errorMessage)->toBeNull();
 });
 
-it('hydrates each sandbox cancellation result through toObject()', function (string $call, string $number): void {
+it('hydrates each sandbox cancellation result with toObject()', function (string $call, string $number): void {
     PlcSoapFake::install()->respondWithFixture("sandbox/{$call}.response.xml");
 
     $client = app(LaravelPostPlc::class);
-    $client->request(ServiceMethods::CancelShipments, ['shipments' => [['ClientID' => '123456', 'OrgUnitID' => '654321', 'OrgUnitGuid' => '00000000-0000-0000-0000-000000000001', 'Number' => $number, 'ColloCodeList' => ['1000000000000010110300']]]]);
+    $client->request(ServiceMethods::CancelShipments, ['shipments' => [['ClientID' => TEST_CLIENT_ID, 'OrgUnitID' => TEST_ORG_UNIT_ID, 'OrgUnitGuid' => TEST_ORG_UNIT_GUID, 'Number' => $number, 'ColloCodeList' => ['1000000000000010110300']]]]);
 
-    $answer = $client->toObject();
+    $hydrated = $client->toObject();
 
-    expect($answer)->toBeInstanceOf(CancelShipmentsResult::class)
-        ->and($answer->CancelShipmentsResult)->toHaveCount(1);
+    expect($hydrated)->toBeInstanceOf(CancelShipmentsResult::class)
+        ->and($hydrated->CancelShipmentsResult)->toHaveCount(1);
 
-    $result = $answer->CancelShipmentsResult[0];
+    $result = $hydrated->CancelShipmentsResult[0];
 
     expect($result)->toBeInstanceOf(CancelShipmentResult::class);
 
@@ -392,18 +347,18 @@ it('hydrates each sandbox cancellation result through toObject()', function (str
     ['19-CancelShipments-e2', 'SBX-20261209-E2'],
 ]);
 
-it('hydrates the sandbox cancellation results for an error record sent without codes through toObject()', function (string $call): void {
+it('hydrates the sandbox cancellation results for an error record sent without codes with toObject()', function (string $call): void {
     PlcSoapFake::install()->respondWithFixture("sandbox/{$call}.response.xml");
 
     $client = app(LaravelPostPlc::class);
-    $client->request(ServiceMethods::CancelShipments, ['shipments' => [['ClientID' => '123456', 'OrgUnitID' => '654321', 'OrgUnitGuid' => '00000000-0000-0000-0000-000000000001', 'Number' => 'SBX-20261209-E1', 'ColloCodeList' => []]]]);
+    $client->request(ServiceMethods::CancelShipments, ['shipments' => [['ClientID' => TEST_CLIENT_ID, 'OrgUnitID' => TEST_ORG_UNIT_ID, 'OrgUnitGuid' => TEST_ORG_UNIT_GUID, 'Number' => 'SBX-20261209-E1', 'ColloCodeList' => []]]]);
 
-    $answer = $client->toObject();
+    $hydrated = $client->toObject();
 
-    expect($answer)->toBeInstanceOf(CancelShipmentsResult::class)
-        ->and($answer->CancelShipmentsResult)->toHaveCount(1);
+    expect($hydrated)->toBeInstanceOf(CancelShipmentsResult::class)
+        ->and($hydrated->CancelShipmentsResult)->toHaveCount(1);
 
-    $result = $answer->CancelShipmentsResult[0];
+    $result = $hydrated->CancelShipmentsResult[0];
 
     expect($result)->toBeInstanceOf(CancelShipmentResult::class);
 
@@ -417,7 +372,7 @@ it('hydrates the sandbox cancellation results for an error record sent without c
 ]);
 
 it('sends the error record cancellations with an empty or no ColloCodeList', function (string $call, bool $listSent): void {
-    $lists = sandboxBody("{$call}.request.xml")->getElementsByTagNameNS('http://post.ondot.at', 'ColloCodeList');
+    $lists = WireContract::fixtureBody("sandbox/{$call}.request.xml")->getElementsByTagNameNS('http://post.ondot.at', 'ColloCodeList');
 
     expect($lists->length)->toBe($listSent ? 1 : 0);
 
@@ -431,12 +386,12 @@ it('sends the error record cancellations with an empty or no ColloCodeList', fun
 
 it('sends each cancellation with the codes its import received', function (string $import, string $cancel): void {
     $received = [];
-    foreach (sandboxBody("{$import}.response.xml")->getElementsByTagName('Code') as $code) {
+    foreach (WireContract::fixtureBody("sandbox/{$import}.response.xml")->getElementsByTagName('Code') as $code) {
         $received[] = $code->textContent;
     }
 
     $sent = [];
-    foreach (sandboxBody("{$cancel}.request.xml")->getElementsByTagNameNS('http://schemas.microsoft.com/2003/10/Serialization/Arrays', 'string') as $code) {
+    foreach (WireContract::fixtureBody("sandbox/{$cancel}.request.xml")->getElementsByTagNameNS('http://schemas.microsoft.com/2003/10/Serialization/Arrays', 'string') as $code) {
         $sent[] = $code->textContent;
     }
 

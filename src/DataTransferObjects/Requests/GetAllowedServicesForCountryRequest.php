@@ -8,7 +8,7 @@ use Spatie\LaravelData\Data;
 
 class GetAllowedServicesForCountryRequest extends Data
 {
-    /** @param list<string> $countryList */
+    /** @param  list<string>  $countryList */
     public function __construct(
         public readonly string $clientID,
         public readonly string $orgUnitID,

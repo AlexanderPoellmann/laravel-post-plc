@@ -8,7 +8,7 @@ use Spatie\LaravelData\Data;
 
 class PerformEndOfDaySelectRequest extends Data
 {
-    /** @param list<string> $colloCodeList */
+    /** @param  list<string>  $colloCodeList */
     public function __construct(
         public readonly string $clientID,
         public readonly string $orgUnitID,

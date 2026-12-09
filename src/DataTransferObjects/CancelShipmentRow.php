@@ -8,7 +8,7 @@ use Spatie\LaravelData\Data;
 
 class CancelShipmentRow extends Data
 {
-    /** @param list<string> $ColloCodeList */
+    /** @param  list<string>  $ColloCodeList */
     public function __construct(
         public readonly string $ClientID,
         public readonly string $OrgUnitID,

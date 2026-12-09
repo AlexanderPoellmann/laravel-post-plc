@@ -25,7 +25,7 @@ final class ConfigValue
     private const array LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
     /**
-     * @return string|null null stays null, so that callers can fall back to another key
+     * @return ?string null stays null, so that callers can fall back to another key
      *
      * @throws InvalidPlcConfiguration when the value is an array or object
      */

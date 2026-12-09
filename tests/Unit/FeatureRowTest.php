@@ -61,7 +61,7 @@ it('formats a float amount with two fraction digits and keeps an int or string a
     'the string "10.555"' => ['10.555', '10.555'],
 ]);
 
-it('refuses an amount that is not a finite number', function (Closure $factory, float $amount): void {
+it('rejects an amount that is not a finite number', function (Closure $factory, float $amount): void {
     expect(fn () => $factory($amount))->toThrow(InvalidArgumentException::class, 'A feature amount must be a finite number.');
 })->with(amountFactories())->with(['NAN' => [NAN], 'INF' => [INF], '-INF' => [-INF]]);
 
@@ -70,7 +70,6 @@ it('formats a float amount the same whatever PHP\'s precision setting', function
     ini_set('precision', '17');
 
     try {
-        // PHP's own conversion now gives "0.30000000000000004".
         expect((string) (0.1 + 0.2))->toBe('0.30000000000000004')
             ->and($factory(0.1 + 0.2)->Value1)->toBe('0.30');
     } finally {

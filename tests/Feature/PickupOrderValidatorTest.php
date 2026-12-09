@@ -21,7 +21,7 @@ beforeEach(function (): void {
     ];
 });
 
-it('accepts any positive package count (SN#10090 has no upper limit)', function (int $packages): void {
+it('accepts any positive package count without an upper limit (SN#10090)', function (int $packages): void {
     $order = PickupOrderRow::from(array_replace($this->order, ['NumberOfPackages' => $packages]));
 
     expect(app(PickupOrderValidator::class)->validate($order)->errors())->toBe([]);
@@ -90,9 +90,9 @@ it('reports a pickup date that is not in the PLC date format (SN#10089)', functi
             ['10089', 'PickupDateTimeWindow.Date'],
         ]);
 })->with([
-    'SN#10089 dotted date' => ['09.12.2026'],
+    'SN#10089 dotted date' => ['31.01.2025'],
     'SN#10089 word' => ['tomorrow'],
-    'SN#10089 impossible date' => ['2026-02-30'],
+    'SN#10089 impossible date' => ['2025-02-30'],
     'SN#10089 empty date' => [''],
 ]);
 

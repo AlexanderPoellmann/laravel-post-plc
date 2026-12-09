@@ -26,7 +26,7 @@ final class AddressValidator
             }
         }
 
-        if (! preg_match('/^[A-Z]{2}$/', $address->countryCode())) {
+        if (preg_match('/^[A-Z]{2}$/', $address->countryCode()) !== 1) {
             $result->add('address.country', $path.'.CountryID', 'CountryID must be a two-letter ISO country code.');
         }
 

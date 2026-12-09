@@ -185,7 +185,7 @@ class Shipment extends PlcBase
         return $this;
     }
 
-    /** @param list<ColloRow|array<string, mixed>> $parcels */
+    /** @param  list<ColloRow|array<string, mixed>>  $parcels */
     public function parcels(array $parcels): self
     {
         $this->add('ColloList', $parcels);
@@ -193,7 +193,7 @@ class Shipment extends PlcBase
         return $this;
     }
 
-    /** @param list<FeatureRow|array<string, mixed>> $features */
+    /** @param  list<FeatureRow|array<string, mixed>>  $features */
     public function withFeatures(array $features): self
     {
         $this->add('FeatureList', $features);
@@ -201,7 +201,7 @@ class Shipment extends PlcBase
         return $this;
     }
 
-    /** @param list<ShipmentDocumentEntry|array<string, mixed>> $documents */
+    /** @param  list<ShipmentDocumentEntry|array<string, mixed>>  $documents */
     public function shipmentDocuments(array $documents): self
     {
         $this->add('ShipmentDocumentEntryList', $documents);
@@ -209,7 +209,7 @@ class Shipment extends PlcBase
         return $this;
     }
 
-    /** @param array<array-key, BusinessDocumentTypes|string> $documentTypes  any keys; they are dropped */
+    /** @param  array<array-key, BusinessDocumentTypes|string>  $documentTypes  any keys; they are dropped */
     public function requestBusinessDocuments(array $documentTypes): self
     {
         $this->add('BusinessDocumentEntryList', array_values(array_map(

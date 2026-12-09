@@ -14,12 +14,15 @@ use InvalidArgumentException;
 /**
  * Formats dates for PLC `xs:dateTime` fields.
  *
- * PLC expects Austrian local time without an offset, e.g. `2026-12-09T13:00:00`.
+ * PLC expects Austrian local time without an offset, for example `2025-01-31T13:00:00`.
  * A value with an offset would be converted by the service into its own local time.
  */
 final class PlcDateTime
 {
     public const string WIRE_FORMAT = 'Y-m-d\TH:i:s';
+
+    /** WIRE_FORMAT as a pattern: no offset, no fractional seconds. */
+    private const string WIRE_PATTERN = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/D';
 
     /** @var array<string, DateTimeZone> */
     private static array $zones = [];
@@ -47,7 +50,7 @@ final class PlcDateTime
 
         if ($parsed === null) {
             throw new InvalidArgumentException(sprintf(
-                '"%s" is not a valid PLC date. Use Y-m-d, Y-m-d H:i[:s] or Y-m-d\TH:i[:s], optionally with fractional seconds and Z or ±HH:MM.',
+                'The value [%s] is not a valid PLC date. Use Y-m-d, Y-m-d H:i[:s] or Y-m-d\TH:i[:s], optionally with fractional seconds and Z or ±HH:MM.',
                 $value,
             ));
         }
@@ -64,6 +67,12 @@ final class PlcDateTime
         }
 
         return $value !== null && self::parse($value) !== null;
+    }
+
+    /** Whether the string is a valid date in WIRE_FORMAT, as PLC expects it in a request. */
+    public static function isWireFormat(?string $value): bool
+    {
+        return $value !== null && preg_match(self::WIRE_PATTERN, $value) === 1 && self::isValid($value);
     }
 
     /**

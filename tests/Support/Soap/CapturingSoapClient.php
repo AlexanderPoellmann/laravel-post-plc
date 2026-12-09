@@ -7,7 +7,6 @@ namespace AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap;
 use AlexanderPoellmann\LaravelPostPlc\Transport\PlcSoapClient;
 use AlexanderPoellmann\LaravelPostPlc\Transport\SoapPlcTransport;
 use DOMDocument;
-use DOMElement;
 use LogicException;
 
 /**
@@ -125,25 +124,7 @@ final class CapturingSoapClient extends PlcSoapClient
         $envelope = new DOMDocument;
         $envelope->loadXML($this->lastRequest()['xml']);
 
-        $body = $envelope->getElementsByTagNameNS('http://schemas.xmlsoap.org/soap/envelope/', 'Body')->item(0);
-        $operation = null;
-
-        foreach ($body?->childNodes ?? [] as $child) {
-            if ($child instanceof DOMElement) {
-                $operation = $child;
-
-                break;
-            }
-        }
-
-        if ($operation === null) {
-            throw new LogicException('The captured SOAP body is empty.');
-        }
-
-        $document = new DOMDocument;
-        $document->appendChild($document->importNode($operation, true));
-
-        return $document;
+        return WireContract::bodyOf($envelope, 'The captured request');
     }
 
     protected function send(

@@ -11,7 +11,7 @@ use Spatie\LaravelData\DataCollection;
 
 class CancelShipmentsRequest extends Data
 {
-    /** @param DataCollection<int, CancelShipmentRow> $shipments */
+    /** @param  DataCollection<int, CancelShipmentRow>  $shipments */
     public function __construct(
         #[DataCollectionOf(CancelShipmentRow::class)]
         public readonly DataCollection $shipments,
