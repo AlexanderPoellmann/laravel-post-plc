@@ -18,6 +18,15 @@ it('rejects malformed country codes before making a request', function (string $
     expect($transport->calls)->toBe([]);
 })->with(['', ' ', 'AUT', 'A1', 'A']);
 
+it('rejects a country that is not a string with InvalidArgumentException, before making a request', function (mixed $country): void {
+    $transport = new FakePlcTransport;
+    $client = new LaravelPostPlc(new PlcConfiguration('test', '1', '2', '00000000-0000-0000-0000-00000000000a', false, 'https://plc.invalid', 'https://sandbox.invalid'), $transport);
+
+    expect(fn () => (new AllowedServicesResolver($client))->forCountries(['DE', $country]))
+        ->toThrow(InvalidArgumentException::class, 'Destination countries must be two-letter ISO country codes.');
+    expect($transport->calls)->toBe([]);
+})->with(['an integer' => [49], 'null' => [null], 'a list' => [['DE']], 'an object' => [new stdClass]]);
+
 it('calls PLC product discovery with typed credentials and normalized countries', function (): void {
     $transport = new FakePlcTransport([
         'CarrierServiceRow' => [

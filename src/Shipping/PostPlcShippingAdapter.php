@@ -105,7 +105,7 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
 
     /**
      * @throws PlcRequestException when Post rejects the shipment or the call fails; check $outcome or mayHaveCreatedShipment() before resending
-     * @throws PlcResponseException when Post created the shipment but its response cannot be read
+     * @throws PlcResponseException when Post created the shipment but its response cannot be read, or Post's answer carries no tracking code
      */
     public function createShipment(Shipment $shipment): ShipmentResult
     {
@@ -143,9 +143,14 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
             throw PlcRequestException::fromErrorAnswer($response, $result->errorCode, $result->errorMessage);
         }
 
-        // From here on the shipment exists at Post: nothing may lose the response.
+        // From here on the shipment may exist at Post: nothing may lose the response.
         return PlcResponseException::guard($response, function () use ($result): ShipmentResult {
             $trackingNumbers = $this->trackingNumbers($result);
+
+            // An answer without a tracking code is not a created shipment, but it may stand for one.
+            if ($trackingNumbers === []) {
+                throw new UnexpectedValueException('Post answered without a tracking code.');
+            }
 
             return new ShipmentResult($trackingNumbers, $this->labels($result, $trackingNumbers));
         });

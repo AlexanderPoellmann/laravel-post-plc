@@ -13,6 +13,10 @@ use Spatie\LaravelData\DataCollection;
 
 class ColloRow extends Data
 {
+    /**
+     * @param  DataCollection<int, ColloCodeRow>|null  $ColloCodeList
+     * @param  DataCollection<int, ColloArticleRow>|null  $ColloArticleList
+     */
     public function __construct(
         #[WithCast(PlcDecimalCast::class)]
         public readonly ?float $Weight,

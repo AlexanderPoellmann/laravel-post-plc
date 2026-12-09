@@ -36,4 +36,17 @@ enum ServiceMethods: string
             default => false,
         };
     }
+
+    /**
+     * Whether the operation only reads from Post and changes nothing there,
+     * so that a call Post refused can be sent again without a side effect.
+     */
+    public function isReadOnly(): bool
+    {
+        return match ($this) {
+            self::GetAllowedServicesForCountry,
+            self::GetAvailableTimeWindowsForPickupOrder => true,
+            default => false,
+        };
+    }
 }

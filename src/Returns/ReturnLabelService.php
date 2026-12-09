@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlexanderPoellmann\LaravelPostPlc\Returns;
 
 use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentAndGenerateBarcodeResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentRow;
@@ -20,6 +21,8 @@ use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
 use AlexanderPoellmann\LaravelPostPlc\Validation\ShipmentValidator;
 use AlexanderPoellmann\LaravelPostPlc\Validation\ValidationResult;
 use InvalidArgumentException;
+use Spatie\LaravelData\DataCollection;
+use UnexpectedValueException;
 
 final readonly class ReturnLabelService
 {
@@ -51,7 +54,7 @@ final readonly class ReturnLabelService
     /**
      * @throws ShipmentValidationException before contacting Post
      * @throws PlcRequestException when Post rejects the shipment or the call fails; check $outcome or mayHaveCreatedShipment() before resending
-     * @throws PlcResponseException when Post created the shipment but its response cannot be read
+     * @throws PlcResponseException when Post created the shipment but its response cannot be read, or Post's answer carries no tracking code
      */
     public function createLabel(ShipmentRow $shipment, ?AllowedServices $allowedServices = null): ImportShipmentResult
     {
@@ -59,7 +62,7 @@ final readonly class ReturnLabelService
         $response = $this->client->request(ServiceMethods::ImportShipment, $shipment, asRow: true);
         $result = $this->client->toData(ImportShipmentResult::class);
 
-        $this->assertAccepted($response, $result->errorCode, $result->errorMessage);
+        $this->assertAccepted($response, $result->errorCode, $result->errorMessage, $result->ImportShipmentResult);
 
         return $result;
     }
@@ -67,7 +70,7 @@ final readonly class ReturnLabelService
     /**
      * @throws ShipmentValidationException before contacting Post
      * @throws PlcRequestException when Post rejects the shipment or the call fails; check $outcome or mayHaveCreatedShipment() before resending
-     * @throws PlcResponseException when Post created the shipment but its response cannot be read
+     * @throws PlcResponseException when Post created the shipment but its response cannot be read, or Post's answer carries no tracking code
      */
     public function createQr(ShipmentRow $shipment, ?AllowedServices $allowedServices = null): ImportShipmentAndGenerateBarcodeResult
     {
@@ -90,17 +93,31 @@ final readonly class ReturnLabelService
         $response = $this->client->request(ServiceMethods::ImportShipmentAndGenerateBarcode, $shipment, asRow: true);
         $result = $this->client->toData(ImportShipmentAndGenerateBarcodeResult::class);
 
-        $this->assertAccepted($response, $result->errorCode, $result->errorMessage);
+        $this->assertAccepted($response, $result->errorCode, $result->errorMessage, $result->ImportShipmentAndGenerateBarcodeResult);
 
         return $result;
     }
 
-    private function assertAccepted(PlcResponse $response, ?string $errorCode, ?string $errorMessage): void
+    /** @param DataCollection<int, ColloRow>|null $colloRows */
+    private function assertAccepted(PlcResponse $response, ?string $errorCode, ?string $errorMessage, ?DataCollection $colloRows): void
     {
         if ($errorCode !== null && $errorCode !== '') {
             // Rejected, or Unknown when the answer also carries tracking codes or documents.
             throw PlcRequestException::fromErrorAnswer($response, $errorCode, $errorMessage);
         }
+
+        // An answer without a tracking code is not a created shipment, but it may stand for one.
+        PlcResponseException::guard($response, static function () use ($colloRows): void {
+            foreach ($colloRows ?? [] as $collo) {
+                foreach ($collo->ColloCodeList ?? [] as $code) {
+                    if (trim((string) $code->Code) !== '') {
+                        return;
+                    }
+                }
+            }
+
+            throw new UnexpectedValueException('Post answered without a tracking code.');
+        });
     }
 
     private function assertReturnShipment(ShipmentRow $shipment, ?AllowedServices $allowedServices): void

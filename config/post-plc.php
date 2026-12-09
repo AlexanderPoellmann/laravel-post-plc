@@ -32,7 +32,8 @@ return [
 
     /*
      * PLC service addresses, sent as SoapClient's location. These are not WSDL
-     * addresses: a value ending in ?wsdl is rejected.
+     * addresses: a value ending in ?wsdl is rejected. They must use https;
+     * plain http is accepted only for localhost, 127.0.0.1 and [::1].
      */
     'endpoints' => [
         'production' => env('PLC_ENDPOINT', 'https://plc.post.at/Post.Webservice/ShippingService.svc/secure'),
@@ -40,16 +41,27 @@ return [
     ],
 
     /*
-     * SOAP client settings, shared by all profiles. Timeouts are in seconds.
+     * SOAP client settings, shared by all profiles. Timeouts are whole seconds,
+     * at least 1. A value that is not a whole number (or, for trace, not true
+     * or false) throws InvalidPlcConfiguration; null or a blank value (such as
+     * PLC_TIMEOUT= in .env) uses the default.
+     *
      * With trace enabled, PlcResponse and PlcRequestException carry the raw
      * request and response XML, which contains credentials and label data.
+     * The SOAP client always keeps the last request and answer in memory
+     * (PHP's own trace, needed to read the HTTP status of a failed call) until
+     * the next call, whatever this setting says.
      */
     'soap' => [
-        // null: the WSDL bundled with the package. Otherwise a local path or URL.
+        // null or blank: the WSDL bundled with the package. Otherwise a local path or an https URL.
         'wsdl' => env('PLC_WSDL'),
-        'connect_timeout' => (int) env('PLC_CONNECT_TIMEOUT', 10),
-        'timeout' => (int) env('PLC_TIMEOUT', 60),
-        'trace' => (bool) env('PLC_TRACE', false),
+        // The longest wait for the connection to Post.
+        'connect_timeout' => env('PLC_CONNECT_TIMEOUT', 10),
+        // The longest wait for each read of the answer, not for the whole call: an
+        // answer that keeps arriving slowly can take longer. Also applies to loading
+        // a remote WSDL.
+        'timeout' => env('PLC_TIMEOUT', 60),
+        'trace' => env('PLC_TRACE', false),
     ],
 
     /*
@@ -57,7 +69,8 @@ return [
      * applications. A profile must define client_id, org_unit_id and
      * org_unit_guid itself, all three: credentials are never taken from the
      * top-level settings, and a missing one throws InvalidPlcConfiguration.
-     * identifier, sandbox and endpoints fall back to the top-level settings.
+     * identifier, sandbox and endpoints fall back to the top-level settings
+     * when a profile leaves them unset or blank.
      */
     'profiles' => [
         // 'warehouse-at' => [
@@ -76,14 +89,20 @@ return [
     ],
 
     'capabilities' => [
+        /*
+         * The services Post allows per country are cached for ttl seconds. A
+         * ttl of 0 or less switches caching off, even when enabled is true.
+         */
         'cache' => [
             'enabled' => env('PLC_CAPABILITIES_CACHE', true),
-            'ttl' => (int) env('PLC_CAPABILITIES_CACHE_TTL', 21600),
+            'ttl' => env('PLC_CAPABILITIES_CACHE_TTL', 21600),
         ],
 
         /*
          * Merchant policy layered on top of GetAllowedServicesForCountry.
          * Empty enabled_products means: use every product returned by PLC.
+         * The policy is advisory: neither the validator nor the shipping
+         * adapter applies it. Call ServicePolicy from your application.
          */
         'policy' => [
             'enabled_products' => [],

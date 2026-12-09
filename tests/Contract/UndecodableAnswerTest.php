@@ -2,7 +2,14 @@
 
 declare(strict_types=1);
 
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PrinterRow;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\CompleteGroupageShipmentRequest;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentGroupageCompletionRow;
+use AlexanderPoellmann\LaravelPostPlc\Enums\LabelSizes;
+use AlexanderPoellmann\LaravelPostPlc\Enums\PaperLayouts;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
+use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterEncoding;
+use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterLanguages;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
@@ -107,6 +114,34 @@ it('keeps an answer SoapClient cannot decode in createQr()', function (string $k
 
     expectUndecodableAnswer(fn () => app(ReturnLabelService::class)->createQr($shipment), ServiceMethods::ImportShipmentAndGenerateBarcode, $body, $trackingCodes);
 })->with('undecodable answers');
+
+it('keeps an answer SoapClient cannot decode in request() for CompleteGroupageShipment', function (string $kind, array $trackingCodes): void {
+    $answer = (string) file_get_contents(CapturingSoapClient::fixtures().'/responses/CompleteGroupageShipment.single.xml');
+    $body = match ($kind) {
+        'int-violation' => str_replace('<NumberTypeID>213</NumberTypeID>', '<NumberTypeID>X13</NumberTypeID>', $answer),
+        'html' => undecodableAnswer('html'),
+        'truncated' => substr($answer, 0, (int) (strlen($answer) * 0.8)),
+    };
+    PlcSoapFake::install()->respondWith($body);
+    $client = app(LaravelPostPlc::class);
+    $configuration = $client->configuration();
+
+    expectUndecodableAnswer(fn () => $client->request(ServiceMethods::CompleteGroupageShipment, new CompleteGroupageShipmentRequest(
+        clientID: $configuration->clientId,
+        orgUnitID: $configuration->orgUnitId,
+        orgUnitGuid: $configuration->orgUnitGuid,
+        row: new ShipmentGroupageCompletionRow('DE', PostProductCodes::PaketPremiumInternational, new PrinterRow(
+            LanguageID: PrinterLanguages::PDF,
+            LabelFormatID: LabelSizes::LONG,
+            PaperLayoutID: PaperLayouts::A5T,
+            Encoding: PrinterEncoding::UTF,
+        )),
+    )), ServiceMethods::CompleteGroupageShipment, $body, $trackingCodes);
+})->with([
+    'int-violation' => ['int-violation', ['1000000000000000000031']],
+    'html' => ['html', []],
+    'truncated' => ['truncated', ['1000000000000000000031']],
+]);
 
 it('carries the request XML of an undecodable answer only when tracing is enabled', function (): void {
     config()->set('post-plc.soap.trace', true);

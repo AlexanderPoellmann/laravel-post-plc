@@ -23,9 +23,23 @@ use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\ScriptedSoapClient;
 use AlexanderPoellmann\LaravelPostPlc\Transport\SoapPlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Validation\ShipmentValidator;
 
+/**
+ * The parcels of an accepted answer to $method, with one tracking code.
+ *
+ * @param  array<string, mixed>  $answer
+ * @return array<string, mixed>
+ */
+function acceptedReturn(ServiceMethods $method, array $answer = []): array
+{
+    return [
+        $method->value.'Result' => ['ColloRow' => [['ColloCodeList' => ['ColloCodeRow' => [['Code' => '1000000000000000000091', 'NumberTypeID' => 213]]]]]],
+        ...$answer,
+    ];
+}
+
 it('creates a QR return through ImportShipmentAndGenerateBarcode', function (): void {
     $transport = new FakePlcTransport([
-        'ImportShipmentAndGenerateBarcodeResult' => [],
+        ...acceptedReturn(ServiceMethods::ImportShipmentAndGenerateBarcode),
         'qrCode' => 'base64-qr',
         'code128' => 'base64-code128',
     ]);
@@ -63,7 +77,7 @@ it('rejects QR generation for a known international return product', function ()
 });
 
 it('creates a printable international return with explicit parcel weights', function (): void {
-    $transport = new FakePlcTransport(['pdfData' => 'base64-pdf']);
+    $transport = new FakePlcTransport(acceptedReturn(ServiceMethods::ImportShipment, ['pdfData' => 'base64-pdf']));
     $client = new LaravelPostPlc(transport: $transport);
     $outbound = (new Shipment)->using(PostProductCodes::PaketPremiumInternational)
         ->to(ShipmentFixtures::address('DE', true))->get();
@@ -86,7 +100,7 @@ it('creates a printable international return with explicit parcel weights', func
 });
 
 it('supports the documented Business Paketmarke QR workflow', function (): void {
-    $transport = new FakePlcTransport(['qrCode' => 'base64-qr']);
+    $transport = new FakePlcTransport(acceptedReturn(ServiceMethods::ImportShipmentAndGenerateBarcode, ['qrCode' => 'base64-qr']));
     $shipment = (new Shipment)->using(PostProductCodes::PaketOesterreich)
         ->withPrinter()->to(ShipmentFixtures::address())
         ->withFeatures([FeatureRow::businessParcelStamp()])->get();
@@ -147,6 +161,25 @@ it('keeps the response when the collo codes of a return cannot be hydrated', fun
     }
     $transport->assertSentCount(1);
 })->with('return operations');
+
+it('reports a return answered without a tracking code as a shipment that may exist', function (string $operation, ServiceMethods $method, bool $withParcels): void {
+    $answer = $withParcels
+        ? [$method->value.'Result' => ['ColloRow' => [['ColloCodeList' => null], ['ColloCodeList' => ['ColloCodeRow' => [['Code' => '', 'NumberTypeID' => 213]]]]]], 'pdfData' => 'JVBERi0xLjQK']
+        : [];
+    $transport = new FakePlcTransport($answer);
+
+    try {
+        createReturn($operation, $transport);
+        test()->fail('Expected a PlcResponseException.');
+    } catch (PlcResponseException $exception) {
+        expect($exception->method)->toBe($method)
+            ->and($exception->trackingCodes)->toBe([])
+            ->and($exception->response->result)->toBe($answer)
+            ->and($exception->getPrevious()?->getMessage())->toBe('Post answered without a tracking code.')
+            ->and($exception->getMessage())->toContain('The shipment may exist: look it up in PLC before sending it again.');
+    }
+    $transport->assertSentCount(1);
+})->with('return operations')->with(['empty' => false, 'parcels without codes' => true]);
 
 it('reports a return rejected with an errorCode as PlcRequestException with the response', function (string $operation, ServiceMethods $method): void {
     $transport = new FakePlcTransport(['errorCode' => 'SN#10005', 'errorMessage' => 'Ungültige KundenID']);
@@ -233,7 +266,7 @@ it('rejects a return row whose credentials differ from the service\'s profile be
 ]);
 
 it('sends a return row with the service\'s credentials, the GUID in any case (shipment.credentials_mismatch)', function (string $operation, ServiceMethods $method): void {
-    $transport = new FakePlcTransport;
+    $transport = new FakePlcTransport(acceptedReturn($method));
     $client = new LaravelPostPlc(
         new PlcConfiguration('test', '111001', '111002', '00000000-0000-0000-0000-00000011100a', false, 'https://plc.invalid', 'https://sandbox.invalid'),
         $transport,

@@ -38,7 +38,7 @@ final readonly class PlcConfiguration
      * @param  string  $productionEndpoint  the production service address, sent as SoapClient's location
      * @param  string  $sandboxEndpoint  the sandbox service address, sent as SoapClient's location
      *
-     * @throws InvalidPlcConfiguration when a non-empty credential or the identifier has the wrong format, or an endpoint is empty, not an http(s) URL with a host, or a WSDL or XSD address (…?wsdl)
+     * @throws InvalidPlcConfiguration when a non-empty credential or the identifier has the wrong format, or an endpoint is empty, not an http(s) URL with a host, a WSDL or XSD address (…?wsdl), or a plain http URL on a host other than localhost, 127.0.0.1 or [::1]
      */
     public function __construct(
         ?string $identifier,
@@ -56,8 +56,8 @@ final readonly class PlcConfiguration
         self::assertNumericId('org_unit_id', $orgUnitId, $profile);
         self::assertOrgUnitGuid($orgUnitGuid, $profile);
         self::assertIdentifier($this->identifier, $profile);
-        self::assertServiceAddress('production', $productionEndpoint, self::PRODUCTION_ENDPOINT);
-        self::assertServiceAddress('sandbox', $sandboxEndpoint, self::SANDBOX_ENDPOINT);
+        self::assertServiceAddress('production', $productionEndpoint, self::endpointKey('production', $profile));
+        self::assertServiceAddress('sandbox', $sandboxEndpoint, self::endpointKey('sandbox', $profile));
     }
 
     /**
@@ -66,24 +66,37 @@ final readonly class PlcConfiguration
      *
      * A profile must define client_id, org_unit_id and org_unit_guid itself;
      * they are never inherited. sandbox, endpoints and identifier fall back to
-     * the top-level values.
+     * the top-level values when the profile leaves them unset or blank.
      *
-     * @throws InvalidPlcConfiguration when the profile does not exist, lacks a credential, or a value has the wrong format
+     * @throws InvalidPlcConfiguration when the profile name contains a dot, the profile does not exist or lacks a credential, or a value has the wrong format or type (an array or object where a string, number or boolean belongs, or a post-plc.default_profile that is not a string)
      */
     public static function fromConfig(?string $profile = null): self
     {
-        $profile ??= config('post-plc.default_profile');
+        if ($profile === null) {
+            $profile = config('post-plc.default_profile');
 
-        if (! is_string($profile) || $profile === '') {
+            if ($profile !== null && ! is_string($profile)) {
+                throw InvalidPlcConfiguration::invalidType('post-plc.default_profile', 'a string', get_debug_type($profile));
+            }
+        }
+
+        if ($profile === null || $profile === '') {
             return new self(
-                identifier: self::firstFilled(config('post-plc.identifier'), config('services.post-plc.identifier')),
-                clientId: (string) (config('post-plc.client_id') ?? config('services.post-plc.client-id', '')),
-                orgUnitId: (string) (config('post-plc.org_unit_id') ?? config('services.post-plc.org-unit-id', '')),
-                orgUnitGuid: (string) (config('post-plc.org_unit_guid') ?? config('services.post-plc.org-unit-guid', '')),
+                identifier: self::firstFilled([
+                    'post-plc.identifier' => config('post-plc.identifier'),
+                    'services.post-plc.identifier' => config('services.post-plc.identifier'),
+                ]),
+                clientId: self::topLevelString('post-plc.client_id', 'services.post-plc.client-id'),
+                orgUnitId: self::topLevelString('post-plc.org_unit_id', 'services.post-plc.org-unit-id'),
+                orgUnitGuid: self::topLevelString('post-plc.org_unit_guid', 'services.post-plc.org-unit-guid'),
                 sandbox: self::topLevelSandbox(),
-                productionEndpoint: (string) (config('post-plc.endpoints.production') ?? self::PRODUCTION_ENDPOINT),
-                sandboxEndpoint: (string) (config('post-plc.endpoints.sandbox') ?? self::SANDBOX_ENDPOINT),
+                productionEndpoint: self::topLevelEndpoint('production', self::PRODUCTION_ENDPOINT),
+                sandboxEndpoint: self::topLevelEndpoint('sandbox', self::SANDBOX_ENDPOINT),
             );
+        }
+
+        if (str_contains($profile, '.')) {
+            throw InvalidPlcConfiguration::profileNameWithDot($profile);
         }
 
         $values = config("post-plc.profiles.{$profile}");
@@ -92,23 +105,42 @@ final readonly class PlcConfiguration
             throw InvalidPlcConfiguration::unknownProfile($profile);
         }
 
-        $missing = array_values(array_filter(
-            self::CREDENTIAL_KEYS,
-            static fn (string $key): bool => self::isBlank($values[$key] ?? null),
-        ));
+        $key = static fn (string $name): string => "post-plc.profiles.{$profile}.{$name}";
+
+        $credentials = [];
+
+        foreach (self::CREDENTIAL_KEYS as $name) {
+            $credentials[$name] = ConfigValue::string($key($name), $values[$name] ?? null) ?? '';
+        }
+
+        $missing = array_keys(array_filter($credentials, static fn (string $value): bool => trim($value) === ''));
 
         if ($missing !== []) {
             throw InvalidPlcConfiguration::incompleteProfile($profile, $missing);
         }
 
+        $endpoints = $values['endpoints'] ?? [];
+
+        if (! is_array($endpoints)) {
+            throw InvalidPlcConfiguration::invalidType($key('endpoints'), 'an array', get_debug_type($endpoints));
+        }
+
         return new self(
-            identifier: self::firstFilled($values['identifier'] ?? null, config('post-plc.identifier'), config('services.post-plc.identifier')),
-            clientId: (string) $values['client_id'],
-            orgUnitId: (string) $values['org_unit_id'],
-            orgUnitGuid: (string) $values['org_unit_guid'],
-            sandbox: isset($values['sandbox']) ? (bool) $values['sandbox'] : self::topLevelSandbox(),
-            productionEndpoint: (string) ($values['endpoints']['production'] ?? config('post-plc.endpoints.production') ?? self::PRODUCTION_ENDPOINT),
-            sandboxEndpoint: (string) ($values['endpoints']['sandbox'] ?? config('post-plc.endpoints.sandbox') ?? self::SANDBOX_ENDPOINT),
+            identifier: self::firstFilled([
+                $key('identifier') => $values['identifier'] ?? null,
+                'post-plc.identifier' => config('post-plc.identifier'),
+                'services.post-plc.identifier' => config('services.post-plc.identifier'),
+            ]),
+            clientId: $credentials['client_id'],
+            orgUnitId: $credentials['org_unit_id'],
+            orgUnitGuid: $credentials['org_unit_guid'],
+            sandbox: ConfigValue::isBlank($values['sandbox'] ?? null)
+                ? self::topLevelSandbox()
+                : ConfigValue::bool($key('sandbox'), $values['sandbox'], false),
+            productionEndpoint: self::optionalEndpoint('production', $key('endpoints.production'), $endpoints['production'] ?? null)
+                ?? self::topLevelEndpoint('production', self::PRODUCTION_ENDPOINT),
+            sandboxEndpoint: self::optionalEndpoint('sandbox', $key('endpoints.sandbox'), $endpoints['sandbox'] ?? null)
+                ?? self::topLevelEndpoint('sandbox', self::SANDBOX_ENDPOINT),
             profile: $profile,
         );
     }
@@ -146,22 +178,79 @@ final readonly class PlcConfiguration
         ]));
     }
 
+    /** post-plc.sandbox; when it is unset or blank, the legacy services.post-plc.sandbox, then false. */
     private static function topLevelSandbox(): bool
     {
-        return (bool) (config('post-plc.sandbox') ?? config('services.post-plc.sandbox', false));
+        $value = config('post-plc.sandbox');
+
+        return ConfigValue::isBlank($value)
+            ? ConfigValue::bool('services.post-plc.sandbox', config('services.post-plc.sandbox', false), false)
+            : ConfigValue::bool('post-plc.sandbox', $value, false);
     }
 
-    private static function isBlank(mixed $value): bool
+    /** The key's value, falling back to the legacy key, or an empty string. */
+    private static function topLevelString(string $key, string $legacyKey): string
     {
-        return $value === null || trim((string) $value) === '';
+        return ConfigValue::string($key, config($key))
+            ?? ConfigValue::string($legacyKey, config($legacyKey))
+            ?? '';
     }
 
-    /** The first value that is set and not blank, or null. */
-    private static function firstFilled(mixed ...$values): ?string
+    /** post-plc.endpoints.{$environment}; when it is unset or blank, Post's service address. */
+    private static function topLevelEndpoint(string $environment, string $default): string
     {
-        foreach ($values as $value) {
-            if (! self::isBlank($value)) {
-                return (string) $value;
+        $key = "post-plc.endpoints.{$environment}";
+
+        return self::optionalEndpoint($environment, $key, config($key)) ?? $default;
+    }
+
+    /**
+     * The endpoint under $key, checked where it is read, so that an error names
+     * the key that holds it; null when it is not set.
+     *
+     * @throws InvalidPlcConfiguration when the value is not a scalar or not a valid service address
+     */
+    private static function configuredEndpoint(string $environment, string $key, mixed $value): ?string
+    {
+        $endpoint = ConfigValue::string($key, $value);
+
+        if ($endpoint !== null) {
+            self::assertServiceAddress($environment, $endpoint, $key);
+        }
+
+        return $endpoint;
+    }
+
+    /**
+     * The endpoint under $key; null when it is not set or blank, so that the
+     * next setting applies: the top-level endpoint for a profile, Post's
+     * service address for the top level.
+     *
+     * @throws InvalidPlcConfiguration when the value is not a scalar or not a valid service address
+     */
+    private static function optionalEndpoint(string $environment, string $key, mixed $value): ?string
+    {
+        return ConfigValue::isBlank($value) ? null : self::configuredEndpoint($environment, $key, $value);
+    }
+
+    /** The key an endpoint of a directly constructed configuration is reported under. */
+    private static function endpointKey(string $environment, ?string $profile): string
+    {
+        return $profile === null ? "post-plc.endpoints.{$environment}" : "post-plc.profiles.{$profile}.endpoints.{$environment}";
+    }
+
+    /**
+     * The first value that is set and not blank, or null.
+     *
+     * @param  array<string, mixed>  $values  the values by configuration key
+     */
+    private static function firstFilled(array $values): ?string
+    {
+        foreach ($values as $key => $value) {
+            $string = ConfigValue::string($key, $value);
+
+            if ($string !== null && trim($string) !== '') {
+                return $string;
             }
         }
 
@@ -195,8 +284,9 @@ final readonly class PlcConfiguration
         }
     }
 
-    private static function assertServiceAddress(string $environment, string $endpoint, string $example): void
+    private static function assertServiceAddress(string $environment, string $endpoint, string $key): void
     {
+        $example = $environment === 'sandbox' ? self::SANDBOX_ENDPOINT : self::PRODUCTION_ENDPOINT;
         $address = trim($endpoint);
 
         if ($address === '') {
@@ -213,5 +303,7 @@ final readonly class PlcConfiguration
         if (! is_string($scheme) || ! in_array(strtolower($scheme), ['http', 'https'], true) || ! is_string($host) || $host === '') {
             throw InvalidPlcConfiguration::invalidEndpoint($environment, $endpoint, $example);
         }
+
+        ConfigValue::assertHttps($key, $address);
     }
 }

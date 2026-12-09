@@ -104,7 +104,7 @@ final class AllowedServices
     /** @return list<string> */
     public function productCodes(): array
     {
-        return array_values(array_map(strval(...), array_keys($this->services)));
+        return array_map(strval(...), array_keys($this->services));
     }
 
     /** @return list<string> */

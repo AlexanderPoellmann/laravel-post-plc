@@ -403,6 +403,42 @@ it('reports the same errorCode without tracking codes or shipment documents as r
     );
 });
 
+it('reports an answer without a tracking code as a shipment that may exist', function (array $answer): void {
+    $transport = new FakePlcTransport($answer);
+    $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10');
+
+    try {
+        $adapter->createShipment($this->shipment);
+        test()->fail('Expected a PlcResponseException.');
+    } catch (PlcResponseException $exception) {
+        expect($exception->trackingCodes)->toBe([])
+            ->and($exception->response->result)->toBe($answer)
+            ->and($exception->getPrevious())->toBeInstanceOf(UnexpectedValueException::class)
+            ->and($exception->getPrevious()?->getMessage())->toBe('Post answered without a tracking code.')
+            ->and($exception->getMessage())->toBe('Post answered ImportShipment, but the response could not be read (UnexpectedValueException). The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found. $exception->response->result holds the raw response.');
+    }
+    $transport->assertSentCount(1);
+})->with([
+    // The fake's default answer.
+    'empty' => [[]],
+    'parcels without codes' => [['ImportShipmentResult' => ['ColloRow' => [['ColloCodeList' => null], ['ColloCodeList' => ['ColloCodeRow' => [['Code' => ' ', 'NumberTypeID' => 213]]]]]], 'pdfData' => base64_encode('%PDF-placeholder')]],
+]);
+
+it('names Post\'s errorCode when an error answer cannot be hydrated', function (): void {
+    // Post's error answers echo the parcels and carry an error label in pdfData.
+    $transport = new FakePlcTransport([
+        'ImportShipmentResult' => ['ColloRow' => [['Weight' => '1,2']]],
+        'errorCode' => 'SN#10035',
+        'pdfData' => base64_encode('%PDF-placeholder'),
+    ]);
+    $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10');
+
+    expect(fn () => $adapter->createShipment($this->shipment))->toThrow(
+        PlcResponseException::class,
+        'Post answered ImportShipment, but the response could not be read (UnexpectedValueException). The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found. $exception->response->result holds the raw response. Post answered errorCode SN#10035; check it before using pdfData.',
+    );
+});
+
 it('keeps the response when the created shipment has invalid or empty PDF data', function (string $data): void {
     $transport = new FakePlcTransport([
         'ImportShipmentResult' => ['ColloRow' => [

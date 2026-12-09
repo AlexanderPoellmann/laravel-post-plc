@@ -8,6 +8,8 @@ on:
       - 'phpunit.xml.dist'
       - 'composer.json'
       - 'composer.lock'
+      - 'resources/**'
+      - 'tests/Fixtures/**'
   pull_request:
     paths:
       - '**.php'
@@ -15,6 +17,8 @@ on:
       - 'phpunit.xml.dist'
       - 'composer.json'
       - 'composer.lock'
+      - 'resources/**'
+      - 'tests/Fixtures/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -35,7 +39,7 @@ jobs:
           - laravel: 13.*
             testbench: 11.*
           - laravel: 12.*
-            testbench: 10.*
+            testbench: '^10.8'
 
     name: P${{ matrix.php }} - L${{ matrix.laravel }} - ${{ matrix.stability }} - ${{ matrix.os }}
 

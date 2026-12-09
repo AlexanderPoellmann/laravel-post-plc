@@ -25,6 +25,7 @@ use AlexanderPoellmann\LaravelPostPlc\Exceptions\InvalidPlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
 use AlexanderPoellmann\LaravelPostPlc\Support\PayloadNormalizer;
+use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
 use Illuminate\Support\Collection;
 use LogicException;
@@ -36,11 +37,17 @@ class LaravelPostPlc
 
     protected ?PlcResponse $response = null;
 
+    protected PlcConfiguration $configuration;
+
+    /**
+     * @param  PlcConfiguration|null  $configuration  null reads the default profile from post-plc
+     * @param  PlcTransport|null  $transport  null resolves the container's transport for each call
+     */
     public function __construct(
-        protected ?PlcConfiguration $configuration = null,
+        ?PlcConfiguration $configuration = null,
         protected ?PlcTransport $transport = null,
     ) {
-        $this->configuration ??= PlcConfiguration::fromConfig();
+        $this->configuration = $configuration ?? PlcConfiguration::fromConfig();
     }
 
     /** The service address requests are sent to. */
@@ -99,18 +106,25 @@ class LaravelPostPlc
     /**
      * @param  Data|array<string, mixed>  $data
      *
-     * @throws PlcRequestException when the call fails; its outcome says whether Post may have carried it out
-     * @throws PlcResponseException when Post answered a shipment-creating call, but the answer could not be decoded
+     * @throws InvalidPlcConfiguration when client_id, org_unit_id or org_unit_guid is empty; nothing is sent. Not checked under LaravelPostPlc::fake(), where nothing reaches Post
+     * @throws PlcRequestException when the call fails or Post answered an operation that creates no shipment with an empty body; its outcome says whether Post may have carried it out
+     * @throws PlcResponseException when Post answered a shipment-creating call, but the answer could not be decoded or was empty
      */
     public function request(ServiceMethods $method, Data|array $data, bool $asRow = false): PlcResponse
     {
         $this->method = $method;
         $this->response = null;
 
+        $transport = $this->transport();
+
+        if (! $transport instanceof FakePlcTransport) {
+            $this->assertConfigured();
+        }
+
         $payload = PayloadNormalizer::request($data);
         $payload = $asRow ? ['row' => $payload] : $payload;
 
-        $this->response = $this->transport()->call($this->endpoint(), $method, $payload);
+        $this->response = $transport->call($this->endpoint(), $method, $payload);
 
         return $this->response;
     }
@@ -120,6 +134,8 @@ class LaravelPostPlc
      * response is useful immediately.
      *
      * @param  Data|array<string, mixed>  $data
+     *
+     * @throws InvalidPlcConfiguration when client_id, org_unit_id or org_unit_guid is empty; not checked under LaravelPostPlc::fake()
      */
     public function call(ServiceMethods $method, Data|array $data, bool $as_row = false): void
     {

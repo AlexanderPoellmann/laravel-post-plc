@@ -173,3 +173,37 @@ it('names the tracking codes found in an answer that could not be decoded, and s
         ->toBe('Post answered ImportShipment, but the answer could not be decoded. The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found. The raw answer was not kept.')
         ->not->toContain('The shipment exists');
 });
+
+it('says that the shipment may exist when a decoded answer carries no tracking code', function (mixed $result): void {
+    $exception = PlcResponseException::unreadable(plcResponse($result), new UnexpectedValueException('Post answered without a tracking code.'));
+
+    expect($exception->getMessage())
+        ->toBe('Post answered ImportShipment, but the response could not be read (UnexpectedValueException). The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found. $exception->response->result holds the raw response.')
+        ->and($exception->trackingCodes)->toBe([]);
+})->with([
+    'empty object' => [new stdClass],
+    'parcels without codes' => [['ImportShipmentResult' => ['ColloRow' => [['ColloCodeList' => null]]], 'pdfData' => 'JVBERi0xLjQK']],
+    'blank errorCode' => [['ImportShipmentResult' => null, 'errorCode' => ' ']],
+]);
+
+it('names the errorCode of a decoded answer and never calls the shipment certain next to it', function (array|object $result, string $message): void {
+    $exception = PlcResponseException::unreadable(plcResponse($result), new UnexpectedValueException('Weight 1,2'));
+
+    expect($exception->getMessage())->toBe($message)
+        ->not->toContain('The shipment exists')
+        ->not->toContain('JVBERi0xLjQK');
+})->with([
+    // Post's error answers echo the parcels and carry an error label in pdfData.
+    'without tracking codes' => [
+        ['ImportShipmentResult' => ['ColloRow' => [['Weight' => '1,2']]], 'errorCode' => 'SN#10035', 'pdfData' => 'JVBERi0xLjQK'],
+        'Post answered ImportShipment, but the response could not be read (UnexpectedValueException). The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found. $exception->response->result holds the raw response. Post answered errorCode SN#10035; check it before using pdfData.',
+    ],
+    'with tracking codes' => [
+        ['ImportShipmentResult' => ['ColloRow' => [['ColloCodeList' => ['ColloCodeRow' => [['Code' => '1000000000000000000001']]]]]], 'errorCode' => 'SN#10047', 'pdfData' => 'JVBERi0xLjQK'],
+        'Post answered ImportShipment, but the response could not be read (UnexpectedValueException). The shipment may exist: look it up in PLC before sending it again. Tracking codes: 1000000000000000000001. $exception->response->result holds the raw response. Post answered errorCode SN#10047; check it before using pdfData.',
+    ],
+    'an errorCode that is not a code' => [
+        (object) ['ImportShipmentResult' => null, 'errorCode' => 'JVBERi0xLjQK JVBERi0xLjQK JVBERi0xLjQK'],
+        'Post answered ImportShipment, but the response could not be read (UnexpectedValueException). The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found. $exception->response->result holds the raw response. Post answered errorCode (not shown); check it before using pdfData.',
+    ],
+]);

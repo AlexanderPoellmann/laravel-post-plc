@@ -15,6 +15,10 @@ enum PlcCallOutcome: string
     /** Post answered and did not carry out the request: fix the cause and send it again. */
     case Rejected = 'rejected';
 
-    /** Post may have carried out the request: look it up in PLC before sending it again. */
+    /**
+     * Post may have carried out the request: look it up in PLC before sending
+     * it again. A read-only operation can be sent again; see
+     * PlcRequestException::isSafeToResend().
+     */
     case Unknown = 'unknown';
 }

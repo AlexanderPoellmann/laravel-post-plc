@@ -12,7 +12,10 @@ use Spatie\LaravelData\DataCollection;
 
 class ImportShipmentReturnImageResult extends Data
 {
-    /** @param list<string>|null $imageData */
+    /**
+     * @param  list<string>|null  $imageData
+     * @param  DataCollection<int, ColloRow>|null  $ImportShipmentReturnImageResult
+     */
     public function __construct(
         #[WithCast(SoapCollectionCast::class, 'ColloRow')]
         #[DataCollectionOf(ColloRow::class)]

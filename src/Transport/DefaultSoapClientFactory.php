@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\Transport;
 
+use AlexanderPoellmann\LaravelPostPlc\Configuration\ConfigValue;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\SoapClientFactory;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\InvalidPlcConfiguration;
 
 final readonly class DefaultSoapClientFactory implements SoapClientFactory
 {
@@ -12,10 +14,11 @@ final readonly class DefaultSoapClientFactory implements SoapClientFactory
         private int $connectTimeout = 10,
     ) {}
 
+    /** @throws InvalidPlcConfiguration when post-plc.soap.connect_timeout is not a whole number of at least 1 */
     public static function fromConfig(): self
     {
         return new self(
-            connectTimeout: (int) config('post-plc.soap.connect_timeout', 10),
+            connectTimeout: ConfigValue::int('post-plc.soap.connect_timeout', config('post-plc.soap.connect_timeout'), 10, minimum: 1),
         );
     }
 

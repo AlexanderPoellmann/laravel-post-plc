@@ -12,6 +12,7 @@ use AlexanderPoellmann\LaravelPostPlc\Facades\LaravelPostPlc as PlcFacade;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServicesResolver;
 use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnLabelService;
+use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnShipmentFactory;
 use AlexanderPoellmann\LaravelPostPlc\Shipping\PostPlcShippingAdapter;
 use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
@@ -83,6 +84,7 @@ it('fakes the transport for the facade and every container-resolved service', fu
     $adapter = app(PostPlcShippingAdapter::class);
     $resolver = app(AllowedServicesResolver::class);
     $returns = app(ReturnLabelService::class);
+    $factory = app(ReturnShipmentFactory::class);
 
     $fake = PlcFacade::fake([
         'ImportShipmentResult' => ['ColloRow' => [['ColloCodeList' => ['ColloCodeRow' => [['Code' => '1000000000000000000091', 'NumberTypeID' => 213]]]]]],
@@ -92,7 +94,8 @@ it('fakes the transport for the facade and every container-resolved service', fu
         ->and(app(LaravelPostPlc::class))->not->toBe($client)
         ->and(app(PostPlcShippingAdapter::class))->not->toBe($adapter)
         ->and(app(AllowedServicesResolver::class))->not->toBe($resolver)
-        ->and(app(ReturnLabelService::class))->not->toBe($returns);
+        ->and(app(ReturnLabelService::class))->not->toBe($returns)
+        ->and(app(ReturnShipmentFactory::class))->not->toBe($factory);
 
     $result = app(PostPlcShippingAdapter::class)
         ->forProduct(PostProductCodes::PaketOesterreich)

@@ -32,7 +32,7 @@ final readonly class AllowedService
     /** @return list<string> */
     public function featureCodes(): array
     {
-        return array_values(array_map(strval(...), array_keys($this->features)));
+        return array_map(strval(...), array_keys($this->features));
     }
 
     /** @return array{code: string, name: string|null, contract: bool|null, order: int|null, features: array<string, string|null>} */

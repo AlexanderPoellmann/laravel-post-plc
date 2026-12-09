@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlexanderPoellmann\LaravelPostPlc\Casts;
 
 use Spatie\LaravelData\Casts\Cast;
+use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Support\Creation\CreationContext;
 use Spatie\LaravelData\Support\DataProperty;
 use UnexpectedValueException;
@@ -17,9 +18,13 @@ use UnexpectedValueException;
  */
 final class PlcDecimalCast implements Cast
 {
-    /** The lexical space of xs:decimal: an optional sign, digits and an optional fraction, no exponent. */
-    private const string DECIMAL_PATTERN = '/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/D';
+    /** The lexical space of xs:decimal: an optional sign, digits and an optional fraction, no exponent, no spaces. */
+    public const string DECIMAL_PATTERN = '/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/D';
 
+    /**
+     * @param  array<string, mixed>  $properties
+     * @param  CreationContext<Data>  $context
+     */
     public function cast(DataProperty $property, mixed $value, array $properties, CreationContext $context): int|float
     {
         $acceptsInt = $property->type->acceptsType('int');

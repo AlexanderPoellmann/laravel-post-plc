@@ -18,7 +18,10 @@ use Throwable;
  * with configured responses instead of contacting Post.
  *
  * A response is what SoapClient would return, as an array or object, for
- * example ['ImportShipmentResult' => [...], 'pdfData' => '...'].
+ * example ['ImportShipmentResult' => [...], 'pdfData' => '...']. Without one,
+ * every call is answered with []. The shipping adapter and ReturnLabelService
+ * treat an answer without a tracking code as a shipment that may exist, so a
+ * faked shipment-creating call needs an answer with one.
  */
 final class FakePlcTransport implements PlcTransport
 {

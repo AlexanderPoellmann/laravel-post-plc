@@ -12,6 +12,7 @@ use Spatie\LaravelData\DataCollection;
 
 class ImportShipmentAndGenerateBarcodeResult extends Data
 {
+    /** @param DataCollection<int, ColloRow>|null $ImportShipmentAndGenerateBarcodeResult */
     public function __construct(
         #[WithCast(SoapCollectionCast::class, 'ColloRow')]
         #[DataCollectionOf(ColloRow::class)]

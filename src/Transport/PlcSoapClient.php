@@ -39,6 +39,26 @@ class PlcSoapClient extends SoapClient
         return $this->rawResponse;
     }
 
+    /**
+     * A decoded answer belongs to the caller: the raw copy, which can hold
+     * labels and personal data, is cleared. A call that faulted or decoded to
+     * null keeps it until the next call, as the evidence of what Post answered.
+     *
+     * @param  array<mixed>  $args
+     * @param  array<string, mixed>|null  $options
+     * @param  array<mixed>|null  $outputHeaders
+     */
+    public function __soapCall(string $name, array $args, ?array $options = null, $inputHeaders = null, &$outputHeaders = null): mixed
+    {
+        $result = parent::__soapCall($name, $args, $options, $inputHeaders, $outputHeaders);
+
+        if ($result !== null) {
+            $this->rawResponse = null;
+        }
+
+        return $result;
+    }
+
     final public function __doRequest(
         string $request,
         string $location,

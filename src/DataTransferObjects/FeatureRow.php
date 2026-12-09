@@ -8,6 +8,7 @@ use AlexanderPoellmann\LaravelPostPlc\Casts\FeatureCodeCast;
 use AlexanderPoellmann\LaravelPostPlc\Enums\Features;
 use AlexanderPoellmann\LaravelPostPlc\Transformers\FeatureCodeTransformer;
 use AlexanderPoellmann\LaravelPostPlc\ValueObjects\FeatureCode;
+use InvalidArgumentException;
 use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Attributes\WithTransformer;
 use Spatie\LaravelData\Data;
@@ -28,6 +29,13 @@ class FeatureRow extends Data
         public readonly ?string $Value5 = null,
     ) {}
 
+    /**
+     * A feature row with its values as given: an int or float is converted
+     * with PHP's own conversion to a string. make() does not format amounts:
+     * use cashOnDelivery(), cashOnDeliveryInternational(), valueShipment() or
+     * additionalInsurance() for an amount, which format a float as a decimal
+     * with two fraction digits.
+     */
     public static function make(
         Features|FeatureCode|string $feature,
         int|float|string|null $value1 = null,
@@ -51,19 +59,34 @@ class FeatureRow extends Data
         return FeatureCode::from($this->ThirdPartyID);
     }
 
+    /**
+     * @param  int|float|string  $amount  a float is rounded to cents and sent with two fraction digits and a dot (199.99 as "199.99", 10.0 as "10.00"); an int or a decimal string is sent as written
+     *
+     * @throws InvalidArgumentException when $amount is NAN or INF
+     */
     public static function cashOnDelivery(int|float|string $amount, string $currency, string $iban, string $bic, string $accountHolder, string $paymentReference): static
     {
-        return self::make(Features::CashOnDelivery, $amount, strtoupper($currency), "$iban|$bic|$accountHolder", $paymentReference);
+        return self::make(Features::CashOnDelivery, self::amount($amount), strtoupper($currency), "$iban|$bic|$accountHolder", $paymentReference);
     }
 
+    /**
+     * @param  int|float|string  $amount  a float is rounded to cents and sent with two fraction digits and a dot (199.99 as "199.99", 10.0 as "10.00"); an int or a decimal string is sent as written
+     *
+     * @throws InvalidArgumentException when $amount is NAN or INF
+     */
     public static function cashOnDeliveryInternational(int|float|string $amount, string $currency, string $iban, string $bic, string $accountHolder, string $paymentReference): static
     {
-        return self::make(Features::CashOnDeliveryInternational, $amount, strtoupper($currency), "$iban|$bic|$accountHolder", $paymentReference);
+        return self::make(Features::CashOnDeliveryInternational, self::amount($amount), strtoupper($currency), "$iban|$bic|$accountHolder", $paymentReference);
     }
 
+    /**
+     * @param  int|float|string  $amount  a float is rounded to cents and sent with two fraction digits and a dot (199.99 as "199.99", 10.0 as "10.00"); an int or a decimal string is sent as written
+     *
+     * @throws InvalidArgumentException when $amount is NAN or INF
+     */
     public static function valueShipment(int|float|string $amount, string $currency): static
     {
-        return self::make(Features::ValueShipment, $amount, strtoupper($currency));
+        return self::make(Features::ValueShipment, self::amount($amount), strtoupper($currency));
     }
 
     public static function preferredPickupBranch(int|string|null $branchCode = null): static
@@ -81,9 +104,14 @@ class FeatureRow extends Data
         return self::make(Features::SenderNotification, $emailOrPhone);
     }
 
+    /**
+     * @param  int|float|string  $amount  a float is rounded to cents and sent with two fraction digits and a dot (199.99 as "199.99", 10.0 as "10.00"); an int or a decimal string is sent as written
+     *
+     * @throws InvalidArgumentException when $amount is NAN or INF
+     */
     public static function additionalInsurance(int|float|string $amount, ?string $currency = null): static
     {
-        return self::make(Features::AdditionalInsurance, $amount, $currency === null ? null : strtoupper($currency));
+        return self::make(Features::AdditionalInsurance, self::amount($amount), $currency === null ? null : strtoupper($currency));
     }
 
     public static function posteRestante(int|string|null $branchCode = null): static
@@ -244,6 +272,26 @@ class FeatureRow extends Data
     public static function immediateReturn(): static
     {
         return self::make(Features::ImmediateReturn);
+    }
+
+    /**
+     * A float amount as a decimal with exactly two fraction digits, rounded to
+     * cents, so that PHP's float-to-string conversion never reaches Post
+     * (0.1 + 0.2 would be "0.30000000000000004"). An int or string is kept.
+     *
+     * @throws InvalidArgumentException when $amount is NAN or INF
+     */
+    private static function amount(int|float|string $amount): int|string
+    {
+        if (! is_float($amount)) {
+            return $amount;
+        }
+
+        if (! is_finite($amount)) {
+            throw new InvalidArgumentException('A feature amount must be a finite number.');
+        }
+
+        return number_format($amount, 2, '.', '');
     }
 
     private static function stringValue(int|float|string|null $value): ?string

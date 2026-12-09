@@ -209,7 +209,7 @@ class Shipment extends PlcBase
         return $this;
     }
 
-    /** @param list<BusinessDocumentTypes|string> $documentTypes */
+    /** @param array<array-key, BusinessDocumentTypes|string> $documentTypes  any keys; they are dropped */
     public function requestBusinessDocuments(array $documentTypes): self
     {
         $this->add('BusinessDocumentEntryList', array_values(array_map(
@@ -230,6 +230,10 @@ class Shipment extends PlcBase
     {
         if ($value === null) {
             return null;
+        }
+
+        if ($value instanceof DateTimeInterface) {
+            return PlcDateTime::format($value);
         }
 
         return PlcDateTime::isValid($value) ? PlcDateTime::format($value) : $value;

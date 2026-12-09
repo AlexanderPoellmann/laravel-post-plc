@@ -68,6 +68,23 @@ it('uses the default named profile and rejects unknown profiles', function (): v
         );
 });
 
+it('rejects a profile name that contains a dot', function (bool $asDefault): void {
+    // Set as a whole array: config()->set('post-plc.profiles.store.b', ...) would nest the keys.
+    config()->set('post-plc.profiles', ['store.b' => storeBCredentials()]);
+
+    if ($asDefault) {
+        config()->set('post-plc.default_profile', 'store.b');
+    }
+
+    expect(fn () => PlcConfiguration::fromConfig($asDefault ? null : 'store.b'))->toThrow(
+        InvalidPlcConfiguration::class,
+        'PLC profile names cannot contain a dot, but [store.b] does. config() reads a dot as a nested key, so post-plc.profiles.store.b would not find the profile. Rename it, such as [store-b].',
+    )->and(fn () => app(LaravelPostPlc::class)->forProfile('store.b'))->toThrow(InvalidPlcConfiguration::class);
+})->with([
+    'passed' => false,
+    'default profile' => true,
+]);
+
 it('rejects a profile that lacks a credential, and names the credential', function (string $key, mixed $value): void {
     config()->set('post-plc.profiles.store-b', [...storeBCredentials(), $key => $value]);
 
@@ -143,6 +160,43 @@ it('lets a profile inherit the legacy identifier and sandbox setting when the to
     expect($configuration->identifier)->toBe('ERP SYS V3.35')
         ->and($configuration->sandbox)->toBeTrue();
 });
+
+it('lets a profile inherit sandbox and endpoints from the top level when its own are blank', function (string $blank): void {
+    config()->set('post-plc.sandbox', true);
+    config()->set('post-plc.endpoints.sandbox', 'https://sandbox.example.test/plc');
+    config()->set('post-plc.endpoints.production', 'https://production.example.test/plc');
+    config()->set('post-plc.profiles.store-b', [
+        ...storeBCredentials(),
+        'sandbox' => $blank,
+        'endpoints' => ['production' => $blank, 'sandbox' => $blank],
+    ]);
+
+    $configuration = PlcConfiguration::fromConfig('store-b');
+
+    expect($configuration->sandbox)->toBeTrue()
+        ->and($configuration->sandboxEndpoint)->toBe('https://sandbox.example.test/plc')
+        ->and($configuration->productionEndpoint)->toBe('https://production.example.test/plc');
+})->with(['empty' => [''], 'spaces' => ['  ']]);
+
+it('does not treat a profile sandbox of "0" or "false" as blank', function (string $value): void {
+    config()->set('post-plc.sandbox', true);
+    config()->set('post-plc.profiles.store-b', [...storeBCredentials(), 'sandbox' => $value]);
+
+    expect(PlcConfiguration::fromConfig('store-b')->sandbox)->toBeFalse();
+})->with(['"0"' => ['0'], '"false"' => ['false']]);
+
+it('reads the legacy sandbox setting when the top-level one is blank, as when it is unset', function (string $blank, ?bool $legacy, bool $expected): void {
+    config()->set('post-plc.sandbox', $blank);
+    config()->set('services.post-plc.sandbox', $legacy);
+    config()->set('post-plc.profiles.store-b', storeBCredentials());
+
+    expect(PlcConfiguration::fromConfig()->sandbox)->toBe($expected)
+        ->and(PlcConfiguration::fromConfig('store-b')->sandbox)->toBe($expected);
+})->with(['empty' => [''], 'blank' => ['  ']])->with([
+    'legacy true' => [true, true],
+    'legacy false' => [false, false],
+    'no legacy setting' => [null, false],
+]);
 
 it('prefers the profile values for sandbox, endpoints and identifier', function (): void {
     config()->set('post-plc.sandbox', true);

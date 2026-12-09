@@ -4,13 +4,26 @@ declare(strict_types=1);
 
 use AlexanderPoellmann\LaravelPostPlc\Contracts\SoapClientFactory;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PlcCallOutcome;
+use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
+use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
+use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnLabelService;
+use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnShipmentFactory;
+use AlexanderPoellmann\LaravelPostPlc\Shipping\PostPlcShippingAdapter;
+use AlexanderPoellmann\LaravelPostPlc\Tests\Support\ShipmentFixtures;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\CapturingSoapClient;
+use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\ContractData;
+use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\PlcSoapFake;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\RecordingSoapClientFactory;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\ScriptedPlcSoapClient;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\ScriptedSoapClient;
+use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
 use AlexanderPoellmann\LaravelPostPlc\Transport\SoapPlcTransport;
+use AlexanderPoellmann\Shipping\Data\Address;
+use AlexanderPoellmann\Shipping\Data\Parcel;
+use AlexanderPoellmann\Shipping\Data\Shipment;
 
 const OUTCOME_TEST_LOCATION = 'https://plc.example.com/Post.Webservice/ShippingService.svc/secure';
 
@@ -46,6 +59,11 @@ dataset('operations', [
     'ImportShipment' => [ServiceMethods::ImportShipment],
     'PerformEndOfDay' => [ServiceMethods::PerformEndOfDay],
 ]);
+
+dataset('all operations', array_combine(
+    array_map(static fn (ServiceMethods $method): string => $method->value, ServiceMethods::cases()),
+    array_map(static fn (ServiceMethods $method): array => [$method], ServiceMethods::cases()),
+));
 
 it('classifies a fault of the HTTP layer by its message', function (string $message, PlcCallOutcome $outcome, ServiceMethods $method): void {
     $client = ScriptedPlcSoapClient::failingWith($message);
@@ -122,11 +140,43 @@ it('classifies a SOAP Fault answer by its faultcode', function (string $body, st
         ->and($exception->outcome)->toBe($outcome)
         ->and($exception->mayHaveCreatedShipment())->toBe($outcome === PlcCallOutcome::Unknown && $method->createsShipment());
 })->with([
-    'Client' => [soapFaultEnvelope('s:Client'), 's:Client', PlcCallOutcome::Rejected],
-    'Client subcode' => [soapFaultEnvelope('s:Client.Authentication'), 's:Client.Authentication', PlcCallOutcome::Rejected],
     'Server' => [soapFaultEnvelope('s:Server'), 's:Server', PlcCallOutcome::Unknown],
     'WCF InternalServiceFault' => [soapFaultEnvelope('a:InternalServiceFault', ' xmlns:a="http://schemas.microsoft.com/net/2005/12/windowscommunicationfoundation/dispatcher"'), 'a:InternalServiceFault', PlcCallOutcome::Unknown],
 ])->with('operations');
+
+it('classifies a SOAP Client fault as rejected only for operations that change nothing at Post', function (string $faultCode, ServiceMethods $method, PlcCallOutcome $outcome): void {
+    // WCF also gives Client to a fault the operation throws, possibly after it stored data.
+    $exception = outcomeOf(ScriptedPlcSoapClient::answering(soapFaultEnvelope($faultCode)), $method);
+
+    expect($exception->errorCode)->toBe($faultCode)
+        ->and($exception->outcome)->toBe($outcome)
+        ->and($exception->mayHaveCreatedShipment())->toBe($method->createsShipment());
+})->with([
+    'Client' => ['s:Client'],
+    'Client subcode' => ['s:Client.Authentication'],
+])->with([
+    'ImportShipment' => [ServiceMethods::ImportShipment, PlcCallOutcome::Unknown],
+    'ImportShipmentAndGenerateBarcode' => [ServiceMethods::ImportShipmentAndGenerateBarcode, PlcCallOutcome::Unknown],
+    'ImportShipmentReturnImage' => [ServiceMethods::ImportShipmentReturnImage, PlcCallOutcome::Unknown],
+    'ImportShipmentForce' => [ServiceMethods::ImportShipmentForce, PlcCallOutcome::Unknown],
+    'CompleteGroupageShipment' => [ServiceMethods::CompleteGroupageShipment, PlcCallOutcome::Unknown],
+    'ImportAddress' => [ServiceMethods::ImportAddress, PlcCallOutcome::Unknown],
+    'PerformEndOfDay' => [ServiceMethods::PerformEndOfDay, PlcCallOutcome::Unknown],
+    'PerformEndOfDaySelect' => [ServiceMethods::PerformEndOfDaySelect, PlcCallOutcome::Unknown],
+    'CancelShipments' => [ServiceMethods::CancelShipments, PlcCallOutcome::Unknown],
+    'ImportPickupOrderBusiness' => [ServiceMethods::ImportPickupOrderBusiness, PlcCallOutcome::Unknown],
+    'CancelPickupOrder' => [ServiceMethods::CancelPickupOrder, PlcCallOutcome::Unknown],
+    'BuildGroupageShipment' => [ServiceMethods::BuildGroupageShipment, PlcCallOutcome::Unknown],
+    'GetAllowedServicesForCountry' => [ServiceMethods::GetAllowedServicesForCountry, PlcCallOutcome::Rejected],
+    'GetAvailableTimeWindowsForPickupOrder' => [ServiceMethods::GetAvailableTimeWindowsForPickupOrder, PlcCallOutcome::Rejected],
+]);
+
+it('classifies a fault of WCF\'s dispatcher as rejected for every operation', function (ServiceMethods $method, string $localName): void {
+    $exception = outcomeOf(ScriptedPlcSoapClient::answering(soapFaultEnvelope('a:'.$localName, ' xmlns:a="'.WCF_DISPATCHER.'"')), $method);
+
+    expect($exception->outcome)->toBe(PlcCallOutcome::Rejected)
+        ->and($exception->mayHaveCreatedShipment())->toBeFalse();
+})->with('all operations')->with(['DeserializationFailed', 'ActionNotSupported', 'InvalidMessage']);
 
 it('classifies a fault of WCF\'s dispatcher by the namespace and local name of its faultcode', function (string $body, string $errorCode, PlcCallOutcome $outcome, ServiceMethods $method): void {
     $exception = outcomeOf(ScriptedPlcSoapClient::answering($body), $method);
@@ -163,6 +213,163 @@ it('reports an undecodable answer to an operation that creates no shipment as un
 })->with([
     'html' => ['<html><body>Service Unavailable</body></html>'],
     'truncated' => [substr(CapturingSoapClient::envelope('<PerformEndOfDayResponse xmlns="http://post.ondot.at"><PerformEndOfDayResult>JVBERi0xLjQK</PerformEndOfDayResult></PerformEndOfDayResponse>'), 0, 120)],
+]);
+
+it('reports an empty body to a shipment-creating call as a shipment that may exist', function (ServiceMethods $method, bool $trace): void {
+    $client = ScriptedPlcSoapClient::answering('');
+
+    try {
+        (new SoapPlcTransport(new RecordingSoapClientFactory($client), trace: $trace))->call(OUTCOME_TEST_LOCATION, $method, []);
+        test()->fail('Expected a PlcResponseException.');
+    } catch (PlcResponseException $exception) {
+        expect($client->sent)->toHaveCount(1)
+            ->and($exception->method)->toBe($method)
+            ->and($exception->trackingCodes)->toBe([])
+            ->and($exception->response->result)->toBeNull()
+            // The raw answer is kept even without tracing: it is the evidence that Post answered.
+            ->and($exception->response->responseXml)->toBe('')
+            ->and($exception->response->requestXml)->toBe($trace ? $client->sent[0] : null)
+            ->and($exception->getPrevious())->toBeInstanceOf(UnexpectedValueException::class)
+            ->and($exception->getMessage())->toBe("Post answered {$method->value}, but the answer could not be decoded (UnexpectedValueException). The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found. The answer was empty.");
+    }
+})->with([
+    'ImportShipment' => [ServiceMethods::ImportShipment],
+    'ImportShipmentAndGenerateBarcode' => [ServiceMethods::ImportShipmentAndGenerateBarcode],
+    'ImportShipmentReturnImage' => [ServiceMethods::ImportShipmentReturnImage],
+    'ImportShipmentForce' => [ServiceMethods::ImportShipmentForce],
+    'CompleteGroupageShipment' => [ServiceMethods::CompleteGroupageShipment],
+])->with(['tracing' => true, 'not tracing' => false]);
+
+/**
+ * The child elements of an operation's response element, in schema order, as the bundled schema defines them.
+ *
+ * @return list<string>
+ */
+function responseElementChildren(ServiceMethods $method): array
+{
+    $document = new DOMDocument;
+    $document->load(CapturingSoapClient::wsdlDirectory().'/ShippingService.xsd0.xsd');
+
+    $xpath = new DOMXPath($document);
+    $xpath->registerNamespace('xs', 'http://www.w3.org/2001/XMLSchema');
+
+    $names = [];
+
+    foreach ($xpath->query(sprintf('/xs:schema/xs:element[@name="%sResponse"]/xs:complexType/xs:sequence/xs:element/@name', $method->value)) ?: [] as $attribute) {
+        $names[] = (string) $attribute->nodeValue;
+    }
+
+    return $names;
+}
+
+it('decodes an empty answer element, and one with only nil elements, to a value for every operation', function (ServiceMethods $method, string $kind): void {
+    $children = responseElementChildren($method);
+    $content = $kind === 'empty' ? '' : implode('', array_map(
+        static fn (string $name): string => sprintf('<%s i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>', $name),
+        $children,
+    ));
+    $body = CapturingSoapClient::envelope(sprintf('<%1$sResponse xmlns="http://post.ondot.at">%2$s</%1$sResponse>', $method->value, $content));
+
+    $response = (new SoapPlcTransport(new RecordingSoapClientFactory(ScriptedPlcSoapClient::answering($body))))
+        ->call(OUTCOME_TEST_LOCATION, $method, []);
+
+    // A real answer never decodes to null, so the empty-answer rule never fires for one.
+    expect($children)->not->toBeEmpty()
+        ->and($response->result)->not->toBeNull();
+})->with('all operations')->with(['empty response element' => 'empty', 'only nil elements' => 'nil']);
+
+it('reports an empty body to an operation that creates no shipment as unknown', function (ServiceMethods $method, bool $trace): void {
+    $client = ScriptedPlcSoapClient::answering('');
+
+    try {
+        (new SoapPlcTransport(new RecordingSoapClientFactory($client), trace: $trace))->call(OUTCOME_TEST_LOCATION, $method, []);
+        test()->fail('Expected a PlcRequestException.');
+    } catch (PlcRequestException $exception) {
+        expect($client->sent)->toHaveCount(1)
+            ->and($exception->method)->toBe($method)
+            ->and($exception->outcome)->toBe(PlcCallOutcome::Unknown)
+            ->and($exception->mayHaveCreatedShipment())->toBeFalse()
+            ->and($exception->errorCode)->toBe(PlcRequestException::EMPTY_ANSWER)
+            // The value is public API: callers may have stored or logged it.
+            ->and(PlcRequestException::EMPTY_ANSWER)->toBe('EmptyAnswer')
+            ->and($exception->response)->toBeInstanceOf(PlcResponse::class)
+            ->and($exception->response?->result)->toBeNull()
+            // The raw answer is kept even without tracing: it is the evidence that Post answered.
+            ->and($exception->response?->responseXml)->toBe('')
+            ->and($exception->response?->requestXml)->toBe($trace ? $client->sent[0] : null)
+            ->and($exception->requestXml)->toBe($trace ? $client->sent[0] : null)
+            ->and($exception->responseXml)->toBe($trace ? '' : null)
+            ->and($exception->getPrevious())->toBeInstanceOf(UnexpectedValueException::class)
+            ->and($exception->getMessage())->toBe("{$method->value} failed [EmptyAnswer]: Post answered with an empty body. ".match ($method) {
+                // These only read from Post: nothing to look up.
+                ServiceMethods::GetAllowedServicesForCountry, ServiceMethods::GetAvailableTimeWindowsForPickupOrder => 'The request only reads from Post and can be sent again.',
+                default => 'Post may have carried out the request: check its state in PLC before sending it again.',
+            });
+    }
+})->with([
+    'ImportAddress' => [ServiceMethods::ImportAddress],
+    'PerformEndOfDay' => [ServiceMethods::PerformEndOfDay],
+    'PerformEndOfDaySelect' => [ServiceMethods::PerformEndOfDaySelect],
+    'CancelShipments' => [ServiceMethods::CancelShipments],
+    'GetAllowedServicesForCountry' => [ServiceMethods::GetAllowedServicesForCountry],
+    'GetAvailableTimeWindowsForPickupOrder' => [ServiceMethods::GetAvailableTimeWindowsForPickupOrder],
+    'ImportPickupOrderBusiness' => [ServiceMethods::ImportPickupOrderBusiness],
+    'CancelPickupOrder' => [ServiceMethods::CancelPickupOrder],
+    'BuildGroupageShipment' => [ServiceMethods::BuildGroupageShipment],
+])->with(['tracing' => true, 'not tracing' => false]);
+
+/** The shipment-creating entry points, each answered with $body. */
+function emptyAnswerCall(string $entry): Closure
+{
+    $returnShipment = static fn () => app(ReturnShipmentFactory::class)->fromAddresses(ShipmentFixtures::address('AT', true), ShipmentFixtures::address('AT', true));
+
+    return match ($entry) {
+        'adapter' => static fn () => app(PostPlcShippingAdapter::class)
+            ->forProduct(PostProductCodes::PaketOesterreich)
+            ->createShipment(new Shipment(
+                sender: new Address('Musterabsender GmbH', 'Musterstraße', '1010', 'Wien', 'AT', houseNumber: '1', email: 'versand@example.com'),
+                recipient: new Address('Musterempfänger', 'Musterstraße', '1030', 'Wien', 'AT', houseNumber: '2', phone: '+43 1 0000000'),
+                parcels: [new Parcel(1200)],
+                reference: 'ORDER-1',
+            )),
+        'createLabel()' => static fn () => app(ReturnLabelService::class)->createLabel($returnShipment()),
+        'createQr()' => static fn () => app(ReturnLabelService::class)->createQr($returnShipment()),
+        'request()' => static fn () => app(LaravelPostPlc::class)->request(ServiceMethods::ImportShipment, ContractData::minimalShipment(), asRow: true),
+    };
+}
+
+it('reports an empty answer to a shipment-creating call as a shipment that may exist', function (string $entry, ServiceMethods $method, string $body, bool $decoded): void {
+    $soap = PlcSoapFake::install()->respondWith($body);
+
+    try {
+        emptyAnswerCall($entry)();
+        test()->fail('Expected a PlcResponseException.');
+    } catch (PlcResponseException $exception) {
+        expect($soap->requests)->toHaveCount(1)
+            ->and($exception->method)->toBe($method)
+            ->and($exception->trackingCodes)->toBe([])
+            ->and($exception->getPrevious())->toBeInstanceOf(UnexpectedValueException::class)
+            ->and($exception->getMessage())->toContain("Post answered {$method->value}, but the")
+            ->and($exception->getMessage())->toContain('The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found.')
+            ->and($exception->getMessage())->not->toContain('The shipment exists');
+
+        if ($decoded) {
+            expect($exception->response->result)->not->toBeNull();
+        } else {
+            expect($exception->response->result)->toBeNull()
+                ->and($exception->response->responseXml)->toBe('');
+        }
+    }
+})->with([
+    'adapter, empty body' => ['adapter', ServiceMethods::ImportShipment, '', false],
+    'adapter, empty response element' => ['adapter', ServiceMethods::ImportShipment, CapturingSoapClient::envelope('<ImportShipmentResponse xmlns="http://post.ondot.at"/>'), true],
+    'adapter, parcels without codes' => ['adapter', ServiceMethods::ImportShipment, CapturingSoapClient::envelope('<ImportShipmentResponse xmlns="http://post.ondot.at"><ImportShipmentResult><ColloRow><ColloCodeList/></ColloRow></ImportShipmentResult><pdfData>JVBERi0xLjQK</pdfData></ImportShipmentResponse>'), true],
+    'createLabel(), empty body' => ['createLabel()', ServiceMethods::ImportShipment, '', false],
+    'createLabel(), empty response element' => ['createLabel()', ServiceMethods::ImportShipment, CapturingSoapClient::envelope('<ImportShipmentResponse xmlns="http://post.ondot.at"/>'), true],
+    'createLabel(), parcels without codes' => ['createLabel()', ServiceMethods::ImportShipment, CapturingSoapClient::envelope('<ImportShipmentResponse xmlns="http://post.ondot.at"><ImportShipmentResult><ColloRow><ColloCodeList><ColloCodeRow><Code> </Code><NumberTypeID>213</NumberTypeID></ColloCodeRow></ColloCodeList></ColloRow></ImportShipmentResult></ImportShipmentResponse>'), true],
+    'createQr(), empty body' => ['createQr()', ServiceMethods::ImportShipmentAndGenerateBarcode, '', false],
+    'createQr(), empty response element' => ['createQr()', ServiceMethods::ImportShipmentAndGenerateBarcode, CapturingSoapClient::envelope('<ImportShipmentAndGenerateBarcodeResponse xmlns="http://post.ondot.at"/>'), true],
+    'request(), empty body' => ['request()', ServiceMethods::ImportShipment, '', false],
 ]);
 
 it('reports a fault raised before sending as not sent', function (): void {
@@ -226,4 +433,13 @@ it('keeps the constructor default of an errorCode answer as rejected', function 
         ->and($exception->mayHaveCreatedShipment())->toBeFalse()
         ->and((new PlcRequestException(ServiceMethods::ImportShipment, 'HTTP', 'Error Fetching http headers', outcome: PlcCallOutcome::Unknown))->mayHaveCreatedShipment())->toBeTrue()
         ->and((new PlcRequestException(ServiceMethods::CancelShipments, 'HTTP', 'Error Fetching http headers', outcome: PlcCallOutcome::Unknown))->mayHaveCreatedShipment())->toBeFalse();
+});
+
+it('keeps the raw answer only until a call decodes it', function (): void {
+    $client = ScriptedPlcSoapClient::answering(CapturingSoapClient::envelope('<PerformEndOfDayResponse xmlns="http://post.ondot.at"><PerformEndOfDayResult>JVBERi0xLjQK</PerformEndOfDayResult></PerformEndOfDayResponse>'));
+    $response = (new SoapPlcTransport(new RecordingSoapClientFactory($client), trace: true))->call(OUTCOME_TEST_LOCATION, ServiceMethods::PerformEndOfDay, []);
+
+    expect($response->result)->not->toBeNull()
+        ->and($response->responseXml)->toContain('JVBERi0xLjQK')
+        ->and($client->rawResponse())->toBeNull();
 });

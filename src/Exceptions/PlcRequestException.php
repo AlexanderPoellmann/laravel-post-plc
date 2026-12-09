@@ -16,15 +16,25 @@ use Throwable;
  * A PLC call did not return a usable answer: Post answered with an
  * errorCode, or the SOAP call failed (a SoapFault, with the fault as the
  * previous exception). $outcome says whether Post may still have carried
- * out the request; see mayHaveCreatedShipment().
+ * out the request; see isSafeToResend(), mayHaveChangedState() and
+ * mayHaveCreatedShipment().
  */
 final class PlcRequestException extends RuntimeException
 {
+    /** The advice of an Unknown message for an operation that only reads from Post. */
+    private const string READ_ONLY_ADVICE = 'The request only reads from Post and can be sent again.';
+
+    /**
+     * The errorCode of an empty answer to an operation that creates no
+     * shipment. It is set by the package, not by Post: see emptyAnswer().
+     */
+    public const string EMPTY_ANSWER = 'EmptyAnswer';
+
     /**
      * @param  PlcResponse|null  $response  Post's answer, when it answered with an errorCode
      * @param  string|null  $requestXml  the SOAP request of a failed call, when tracing is enabled
      * @param  string|null  $responseXml  the SOAP response of a failed call, when tracing is enabled
-     * @param  PlcCallOutcome  $outcome  NotSent: safe to resend; Rejected: fix and resend; Unknown: look it up in PLC first
+     * @param  PlcCallOutcome  $outcome  NotSent: safe to resend; Rejected: fix and resend; Unknown: look it up in PLC first, unless the operation is read-only
      */
     public function __construct(
         public readonly ServiceMethods $method,
@@ -96,7 +106,9 @@ final class PlcRequestException extends RuntimeException
 
         // Never include label data here: the message is meant to be logged.
         $exception->message = sprintf(
-            '%s returned errorCode %s (%s) together with %s; the shipment may exist. Look it up in PLC before sending it again; $exception->response holds the complete answer.',
+            $response->method->isReadOnly()
+                ? '%s returned errorCode %s (%s) together with %s. '.self::READ_ONLY_ADVICE.' $exception->response holds the complete answer.'
+                : '%s returned errorCode %s (%s) together with %s; the shipment may exist. Look it up in PLC before sending it again; $exception->response holds the complete answer.',
             $response->method->value,
             $errorCode,
             $errorMessage ?? 'no error message',
@@ -106,7 +118,61 @@ final class PlcRequestException extends RuntimeException
         return $exception;
     }
 
-    /** Whether the call creates shipments and Post may have carried it out. */
+    /**
+     * Post answered an operation that creates no shipment with an empty body.
+     * The answer says nothing about what Post did, so the outcome is Unknown.
+     * $response carries a null result and the raw answer, even without tracing.
+     *
+     * @param  string|null  $responseXml  the raw answer, when tracing is enabled
+     */
+    public static function emptyAnswer(PlcResponse $response, ?string $responseXml = null, ?Throwable $previous = null): self
+    {
+        $exception = new self(
+            method: $response->method,
+            errorCode: self::EMPTY_ANSWER,
+            errorMessage: 'Post answered with an empty body.',
+            response: $response,
+            previous: $previous,
+            requestXml: $response->requestXml,
+            responseXml: $responseXml,
+            outcome: PlcCallOutcome::Unknown,
+        );
+
+        $exception->message = sprintf(
+            '%s failed [%s]: Post answered with an empty body. %s',
+            $response->method->value,
+            self::EMPTY_ANSWER,
+            $response->method->isReadOnly()
+                ? self::READ_ONLY_ADVICE
+                : 'Post may have carried out the request: check its state in PLC before sending it again.',
+        );
+
+        return $exception;
+    }
+
+    /**
+     * Whether the same request can be sent again as it is, without being
+     * carried out twice: Post never received it (NotSent), or the operation
+     * only reads from Post and its outcome is Unknown. False after Rejected,
+     * because Post refused the request and needs a corrected one.
+     */
+    public function isSafeToResend(): bool
+    {
+        return $this->outcome === PlcCallOutcome::NotSent
+            || ($this->outcome === PlcCallOutcome::Unknown && $this->method->isReadOnly());
+    }
+
+    /**
+     * Whether Post may have carried out a request that changes state there:
+     * a shipment, a pickup order, an end-of-day closing, a cancellation. Look
+     * it up in PLC before sending it again.
+     */
+    public function mayHaveChangedState(): bool
+    {
+        return $this->outcome === PlcCallOutcome::Unknown && ! $this->method->isReadOnly();
+    }
+
+    /** Whether the call creates shipments and Post may have carried it out; implies mayHaveChangedState(). */
     public function mayHaveCreatedShipment(): bool
     {
         return $this->method->createsShipment() && $this->outcome === PlcCallOutcome::Unknown;

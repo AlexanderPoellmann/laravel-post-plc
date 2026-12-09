@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\Transport;
 
+use AlexanderPoellmann\LaravelPostPlc\Configuration\ConfigValue;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\PlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\SoapClientFactory;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PlcCallOutcome;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\InvalidPlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
 use DOMDocument;
 use DOMElement;
 use SoapClient;
 use SoapFault;
+use UnexpectedValueException;
 
 final class SoapPlcTransport implements PlcTransport
 {
@@ -57,15 +60,24 @@ final class SoapPlcTransport implements PlcTransport
         private readonly bool $trace = false,
     ) {}
 
+    /**
+     * @throws InvalidPlcConfiguration when a post-plc.soap value is an array or object or cannot be read as
+     *                                 its kind, the timeout is below 1, or a WSDL URL does not use https
+     */
     public static function fromConfig(?SoapClientFactory $factory = null): self
     {
-        $wsdl = config('post-plc.soap.wsdl');
+        // Trimmed once, so that the https check and the path see the same value; blank uses the bundled WSDL.
+        $wsdl = trim(ConfigValue::string('post-plc.soap.wsdl', config('post-plc.soap.wsdl')) ?? '');
+
+        if ($wsdl !== '' && self::isRemote($wsdl)) {
+            ConfigValue::assertHttps('post-plc.soap.wsdl', $wsdl);
+        }
 
         return new self(
             factory: $factory ?? DefaultSoapClientFactory::fromConfig(),
-            wsdl: is_string($wsdl) && $wsdl !== '' ? self::resolveWsdl($wsdl) : null,
-            timeout: (int) config('post-plc.soap.timeout', 60),
-            trace: (bool) config('post-plc.soap.trace', false),
+            wsdl: $wsdl !== '' ? self::resolveWsdl($wsdl) : null,
+            timeout: ConfigValue::int('post-plc.soap.timeout', config('post-plc.soap.timeout'), 60, minimum: 1),
+            trace: ConfigValue::bool('post-plc.soap.trace', config('post-plc.soap.trace'), false),
         );
     }
 
@@ -80,8 +92,8 @@ final class SoapPlcTransport implements PlcTransport
     }
 
     /**
-     * @throws PlcRequestException when the call fails; its outcome says whether Post may have carried it out
-     * @throws PlcResponseException when Post answered a shipment-creating call, but SoapClient could not decode the answer
+     * @throws PlcRequestException when the call fails or Post answered another operation with an empty body; its outcome says whether Post may have carried it out
+     * @throws PlcResponseException when Post answered a shipment-creating call, but SoapClient could not decode the answer or the answer was empty
      */
     public function call(string $location, ServiceMethods $method, array $payload): PlcResponse
     {
@@ -114,13 +126,35 @@ final class SoapPlcTransport implements PlcTransport
             }
         }
 
+        $requestXml = $this->trace ? $client->__getLastRequest() : null;
+
+        // An empty answer decodes to null without a fault: it says nothing about what Post did.
+        // Every real answer, even an empty response element, decodes to an object.
+        if ($result === null) {
+            $body = $client instanceof PlcSoapClient ? $client->rawResponse() : $client->__getLastResponse();
+            $response = new PlcResponse($method, $location, null, $requestXml, $body);
+            $cause = new UnexpectedValueException('Post answered with an empty body.');
+
+            if ($method->createsShipment()) {
+                throw PlcResponseException::unreadable($response, $cause);
+            }
+
+            throw PlcRequestException::emptyAnswer($response, $this->trace ? $body : null, $cause);
+        }
+
         return new PlcResponse(
             method: $method,
             location: $location,
             result: $result,
-            requestXml: $this->trace ? $client->__getLastRequest() : null,
+            requestXml: $requestXml,
             responseXml: $this->trace ? $client->__getLastResponse() : null,
         );
+    }
+
+    /** Whether the WSDL is loaded over the network; a local path or file:// URL is not. */
+    private static function isRemote(string $wsdl): bool
+    {
+        return preg_match('#^(?:https?|ftps?)://#i', $wsdl) === 1;
     }
 
     /** A relative PLC_WSDL is relative to the application, not to the process's working directory. */
@@ -177,7 +211,7 @@ final class SoapPlcTransport implements PlcTransport
                 $fault,
                 $requestXml,
                 $this->trace ? $body : null,
-                self::isClientFault($localName) || self::isUndispatchedFault($namespace, $localName)
+                self::isUndispatchedFault($namespace, $localName) || (self::isClientFault($localName) && $method->isReadOnly())
                     ? PlcCallOutcome::Rejected
                     : PlcCallOutcome::Unknown,
             );
@@ -274,7 +308,11 @@ final class SoapPlcTransport implements PlcTransport
         return [null, ''];
     }
 
-    /** A SOAP 1.1 Client fault (also Client.Subcode): the request was refused, never dispatched. */
+    /**
+     * A SOAP 1.1 Client fault (also Client.Subcode). WCF also gives this code to
+     * a fault the operation itself throws, possibly after it stored data, so it
+     * proves a rejection only for operations that change nothing at Post.
+     */
     private static function isClientFault(string $localName): bool
     {
         return $localName === 'Client' || str_starts_with($localName, 'Client.');

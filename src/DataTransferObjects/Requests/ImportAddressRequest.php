@@ -11,6 +11,7 @@ use Spatie\LaravelData\DataCollection;
 
 class ImportAddressRequest extends Data
 {
+    /** @param DataCollection<int, AddressRow> $addresses */
     public function __construct(
         public readonly string $clientID,
         public readonly string $orgUnitID,

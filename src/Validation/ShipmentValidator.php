@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\Validation;
 
+use AlexanderPoellmann\LaravelPostPlc\Casts\PlcDecimalCast;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\CustomsRequirementResolver;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloArticleRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\FeatureRow;
@@ -227,10 +228,6 @@ final readonly class ShipmentValidator
         $codes = [];
 
         foreach ($shipment->FeatureList as $index => $feature) {
-            if (! $feature instanceof FeatureRow) {
-                continue;
-            }
-
             $featureCode = $feature->code();
             $code = $featureCode->value;
             $path = sprintf('FeatureList.%s', $index);
@@ -298,7 +295,7 @@ final readonly class ShipmentValidator
             case Features::CashOnDeliveryInternational:
                 // SN#10038 covers both a missing or invalid amount and one above EUR 25,000.00.
                 if ($this->requirePositiveAmount($feature->Value1, $path.'.Value1', $result, '10038')) {
-                    $this->limitEuroAmount($feature, self::CASH_ON_DELIVERY_MAX_EUR, '10038', $path, 'Cash on delivery', $result);
+                    $this->checkEuroAmount($feature, self::CASH_ON_DELIVERY_MAX_EUR, '10038', $path, 'Cash on delivery', $result);
                 }
                 $this->requireCurrency($feature->Value2, $path.'.Value2', $result);
                 $this->requirePipeParts($feature->Value3, 3, $path.'.Value3', $result);
@@ -307,7 +304,7 @@ final readonly class ShipmentValidator
 
             case Features::ValueShipment:
                 if ($this->requirePositiveAmount($feature->Value1, $path.'.Value1', $result)) {
-                    $this->limitEuroAmount($feature, self::VALUE_SHIPMENT_MAX_EUR, '10039', $path, 'A value shipment', $result);
+                    $this->checkEuroAmount($feature, self::VALUE_SHIPMENT_MAX_EUR, '10039', $path, 'A value shipment', $result);
                 }
                 $this->requireCurrency($feature->Value2, $path.'.Value2', $result);
                 break;
@@ -470,10 +467,6 @@ final readonly class ShipmentValidator
             }
 
             foreach ($collo->ColloArticleList as $articleIndex => $article) {
-                if (! $article instanceof ColloArticleRow) {
-                    continue;
-                }
-
                 $path = sprintf('ColloList.%s.ColloArticleList.%s', $colloIndex, $articleIndex);
                 $this->validateCustomsArticle($article, $path, $currencies, $result);
             }
@@ -544,10 +537,15 @@ final readonly class ShipmentValidator
         }
     }
 
-    /** Report a missing, non-numeric or non-positive amount; returns whether the amount is valid. */
+    /**
+     * Report a missing, non-decimal or non-positive amount; returns whether the amount is valid.
+     * Value1 is an xs:string in Post's schema: the format required here is the package's choice
+     * of a decimal number as Post parses it. The amount is sent as written, so it must be one as
+     * it stands: an optional sign, digits and an optional fraction after a dot, no exponent, no spaces.
+     */
     private function requirePositiveAmount(?string $value, string $path, ValidationResult $result, string $code = 'feature.amount_required'): bool
     {
-        if (! is_numeric($value) || (float) $value <= 0) {
+        if ($value === null || preg_match(PlcDecimalCast::DECIMAL_PATTERN, $value) !== 1 || (float) $value <= 0) {
             $result->add($code, $path, 'A positive amount is required.');
 
             return false;
@@ -556,11 +554,22 @@ final readonly class ShipmentValidator
         return true;
     }
 
-    /** Post states these limits in EUR, so only an amount in EUR is compared with them. */
-    private function limitEuroAmount(FeatureRow $feature, float $max, string $code, string $path, string $subject, ValidationResult $result): void
+    /**
+     * Post states these limits in EUR, so only an amount in EUR is compared with them, and
+     * only an amount in EUR is held to cents: at most two fraction digits.
+     */
+    private function checkEuroAmount(FeatureRow $feature, float $max, string $code, string $path, string $subject, ValidationResult $result): void
     {
-        if (strtoupper(trim((string) $feature->Value2)) === 'EUR' && (float) $feature->Value1 > $max) {
+        if (strtoupper(trim((string) $feature->Value2)) !== 'EUR') {
+            return;
+        }
+
+        if ((float) $feature->Value1 > $max) {
             $result->add($code, $path.'.Value1', sprintf('%s is limited to EUR %s.', $subject, number_format($max, 2, '.', ',')));
+        }
+
+        if (preg_match('/\.\d{3,}$/D', (string) $feature->Value1) === 1) {
+            $result->add('feature.amount_precision', $path.'.Value1', 'An amount in EUR may have at most two fraction digits.');
         }
     }
 

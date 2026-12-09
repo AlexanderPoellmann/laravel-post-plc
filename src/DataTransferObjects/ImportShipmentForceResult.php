@@ -12,6 +12,7 @@ use Spatie\LaravelData\DataCollection;
 
 class ImportShipmentForceResult extends Data
 {
+    /** @param DataCollection<int, ColloRow>|null $ImportShipmentForceResult */
     public function __construct(
         #[WithCast(SoapCollectionCast::class, 'ColloRow')]
         #[DataCollectionOf(ColloRow::class)]

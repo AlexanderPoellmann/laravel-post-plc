@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\Resolvers;
 
+use AlexanderPoellmann\LaravelPostPlc\Configuration\ConfigValue;
 use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\GetAllowedServicesForCountryRequest;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentRow;
@@ -44,7 +45,7 @@ final readonly class AllowedServicesResolver
             $this->cache?->put(
                 $this->cacheKey($countryList),
                 $services->toArray(),
-                (int) config('post-plc.capabilities.cache.ttl', 21600),
+                $this->cacheTtl(),
             );
 
             return $services;
@@ -52,7 +53,7 @@ final readonly class AllowedServicesResolver
 
         $cached = $this->cache?->remember(
             $this->cacheKey($countryList),
-            (int) config('post-plc.capabilities.cache.ttl', 21600),
+            $this->cacheTtl(),
             fn (): array => $this->resolve($countryList)->toArray(),
         );
 
@@ -88,24 +89,30 @@ final readonly class AllowedServicesResolver
         $response = $plcResponse->toArray();
 
         if (isset($response['errorCode']) && trim((string) $response['errorCode']) !== '') {
-            throw new PlcRequestException(
-                ServiceMethods::GetAllowedServicesForCountry,
-                (string) $response['errorCode'],
-                isset($response['errorMessage']) ? (string) $response['errorMessage'] : null,
-                $plcResponse,
-            );
+            throw PlcRequestException::fromErrorAnswer($plcResponse);
         }
 
         return AllowedServices::fromResponse($response);
     }
 
-    /** @param string|list<string> $countries
+    /**
+     * Validates what the caller passed: a list documented as list<string> can hold anything at runtime.
+     *
+     * @param  string|array<mixed>  $countries
      * @return list<string>
+     *
+     * @throws InvalidArgumentException when a country is not a two-letter code given as a string
      */
     private function normalizeCountries(string|array $countries): array
     {
         $countryList = array_values(array_unique(array_map(
-            static fn (string $country): string => strtoupper(trim($country)),
+            static function (mixed $country): string {
+                if (! is_string($country)) {
+                    throw new InvalidArgumentException('Destination countries must be two-letter ISO country codes.');
+                }
+
+                return strtoupper(trim($country));
+            },
             is_array($countries) ? $countries : [$countries],
         )));
 
@@ -128,7 +135,12 @@ final readonly class AllowedServicesResolver
 
     private function cacheEnabled(): bool
     {
-        return $this->cache !== null && (bool) config('post-plc.capabilities.cache.enabled', true);
+        return $this->cache !== null && ConfigValue::bool('post-plc.capabilities.cache.enabled', config('post-plc.capabilities.cache.enabled'), true);
+    }
+
+    private function cacheTtl(): int
+    {
+        return ConfigValue::int('post-plc.capabilities.cache.ttl', config('post-plc.capabilities.cache.ttl'), 21600);
     }
 
     /** @param list<string> $countries */

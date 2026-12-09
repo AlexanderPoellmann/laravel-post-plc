@@ -18,6 +18,56 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
         return new self(sprintf('PLC profile [%s] is not configured. Define it under post-plc.profiles.', $profile));
     }
 
+    public static function profileNameWithDot(string $profile): self
+    {
+        return new self(sprintf(
+            'PLC profile names cannot contain a dot, but [%s] does. config() reads a dot as a nested key, so post-plc.profiles.%s would not find the profile. Rename it, such as [%s].',
+            $profile,
+            $profile,
+            str_replace('.', '-', $profile),
+        ));
+    }
+
+    /**
+     * The message names the key and the type it found, never the value: the
+     * value may be a credential.
+     */
+    public static function invalidType(string $key, string $expected, string $type): self
+    {
+        return new self(sprintf(
+            'The PLC configuration value %s must be %s, but it is of type %s.',
+            $key,
+            $expected,
+            $type,
+        ));
+    }
+
+    /**
+     * The message names the key and the kind it expects, never the value: the
+     * value may be a credential.
+     */
+    public static function unreadableValue(string $key, string $expected, ?string $hint = null): self
+    {
+        return new self(rtrim(sprintf(
+            'The PLC configuration value %s must be %s, but its value cannot be read as such. %s',
+            $key,
+            $expected,
+            $hint ?? '',
+        )));
+    }
+
+    /**
+     * The message names the key, never the value: an address can carry
+     * credentials in its user information.
+     */
+    public static function insecureUrl(string $key): self
+    {
+        return new self(sprintf(
+            'The PLC configuration value %s must be an https URL. Requests to Post carry credentials and personal data, so plain http is allowed only for localhost, 127.0.0.1 and [::1].',
+            $key,
+        ));
+    }
+
     /** @param  non-empty-list<string>  $keys */
     public static function incompleteProfile(string $profile, array $keys): self
     {
@@ -75,7 +125,7 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
     public static function invalidEndpoint(string $environment, string $endpoint, string $example): self
     {
         return new self(sprintf(
-            'The PLC %1$s endpoint "%2$s" is not a service address. post-plc.endpoints.%1$s (%3$s) and a profile\'s endpoints.%1$s expect an http or https URL with a host, such as %4$s.',
+            'The PLC %1$s endpoint "%2$s" is not a service address. post-plc.endpoints.%1$s (%3$s) and a profile\'s endpoints.%1$s expect an https URL with a host, such as %4$s.',
             $environment,
             $endpoint,
             $environment === 'sandbox' ? 'PLC_SANDBOX_ENDPOINT' : 'PLC_ENDPOINT',

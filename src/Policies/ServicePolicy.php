@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\Policies;
 
+use AlexanderPoellmann\LaravelPostPlc\Configuration\ConfigValue;
 use AlexanderPoellmann\LaravelPostPlc\Enums\Features;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\InvalidPlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServices;
 use AlexanderPoellmann\LaravelPostPlc\ValueObjects\FeatureCode;
 use AlexanderPoellmann\LaravelPostPlc\ValueObjects\ProductCode;
@@ -61,17 +63,20 @@ final readonly class ServicePolicy
         $this->fallbackProduct = $fallbackProduct === null ? null : $normalizeProduct($fallbackProduct);
     }
 
+    /** @throws InvalidPlcConfiguration when a code in post-plc.capabilities.policy is an array or object, or preferred_products is not keyed by country */
     public static function fromConfig(): self
     {
         /** @var array<string, mixed> $config */
         $config = (array) config('post-plc.capabilities.policy', []);
+        $key = 'post-plc.capabilities.policy';
+        $fallbackProduct = ConfigValue::string("{$key}.fallback_product", $config['fallback_product'] ?? null);
 
         return new self(
-            enabledProducts: self::stringList($config['enabled_products'] ?? []),
-            disabledProducts: self::stringList($config['disabled_products'] ?? []),
-            disabledFeatures: self::featureMap($config['disabled_features'] ?? []),
-            preferredProducts: self::stringMap($config['preferred_products'] ?? []),
-            fallbackProduct: isset($config['fallback_product']) && $config['fallback_product'] !== '' ? (string) $config['fallback_product'] : null,
+            enabledProducts: self::stringList("{$key}.enabled_products", $config['enabled_products'] ?? []),
+            disabledProducts: self::stringList("{$key}.disabled_products", $config['disabled_products'] ?? []),
+            disabledFeatures: self::featureMap("{$key}.disabled_features", $config['disabled_features'] ?? []),
+            preferredProducts: self::stringMap("{$key}.preferred_products", $config['preferred_products'] ?? []),
+            fallbackProduct: $fallbackProduct === '' ? null : $fallbackProduct,
         );
     }
 
@@ -123,32 +128,42 @@ final readonly class ServicePolicy
     }
 
     /** @return list<string> */
-    private static function stringList(mixed $values): array
+    private static function stringList(string $key, mixed $values): array
     {
         if (! is_array($values)) {
             return [];
         }
 
-        return array_values(array_unique(array_map(static fn (mixed $value): string => (string) $value, $values)));
+        $strings = [];
+        foreach ($values as $index => $value) {
+            $strings[] = ConfigValue::string("{$key}.{$index}", $value) ?? '';
+        }
+
+        return array_values(array_unique($strings));
     }
 
     /** @return array<string, string> */
-    private static function stringMap(mixed $values): array
+    private static function stringMap(string $key, mixed $values): array
     {
         if (! is_array($values)) {
             return [];
         }
 
         $mapped = [];
-        foreach ($values as $key => $value) {
-            $mapped[strtoupper((string) $key)] = (string) $value;
+        foreach ($values as $country => $value) {
+            // A list has no country codes: its keys would be read as countries 0, 1, …
+            if (is_int($country)) {
+                throw InvalidPlcConfiguration::invalidType($key, 'a map of country code to product', array_is_list($values) ? 'list' : 'array with integer keys');
+            }
+
+            $mapped[strtoupper($country)] = ConfigValue::string("{$key}.{$country}", $value) ?? '';
         }
 
         return $mapped;
     }
 
     /** @return array<string, list<string>> */
-    private static function featureMap(mixed $values): array
+    private static function featureMap(string $key, mixed $values): array
     {
         if (! is_array($values)) {
             return [];
@@ -156,7 +171,7 @@ final readonly class ServicePolicy
 
         $mapped = [];
         foreach ($values as $product => $features) {
-            $mapped[(string) $product] = self::stringList($features);
+            $mapped[(string) $product] = self::stringList("{$key}.{$product}", $features);
         }
 
         return $mapped;

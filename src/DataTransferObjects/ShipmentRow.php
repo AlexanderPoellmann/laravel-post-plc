@@ -17,7 +17,12 @@ use Spatie\LaravelData\DataCollection;
 
 class ShipmentRow extends Data
 {
-    /** @param list<string>|null $BusinessDocumentEntryList */
+    /**
+     * @param  list<string>|null  $BusinessDocumentEntryList
+     * @param  DataCollection<int, ColloRow>|null  $ColloList
+     * @param  DataCollection<int, ShipmentDocumentEntry>|null  $ShipmentDocumentEntryList
+     * @param  DataCollection<int, FeatureRow>|null  $FeatureList
+     */
     public function __construct(
         public readonly string $ClientID,
         public readonly string $OrgUnitID,

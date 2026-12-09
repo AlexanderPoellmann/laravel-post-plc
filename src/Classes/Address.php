@@ -20,7 +20,7 @@ class Address extends PlcBase
         return $this->names(array_filter([$one, $two, $three, $four], static fn (?string $name): bool => $name !== null));
     }
 
-    /** @param list<string> $names */
+    /** @param array<array-key, string> $names  any keys; up to four names are used, in order */
     public function names(array $names): self
     {
         unset($this->row['Name1'], $this->row['Name2'], $this->row['Name3'], $this->row['Name4']);

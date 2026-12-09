@@ -7,6 +7,7 @@ use AlexanderPoellmann\LaravelPostPlc\Contracts\PlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\SoapClientFactory;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PlcCallOutcome;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\InvalidPlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlcServiceProvider;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\RecordingSoapClientFactory;
@@ -40,7 +41,7 @@ it('calls the operation with the payload and returns a PlcResponse', function ()
 });
 
 it('uses the bundled WSDL unless another one is configured', function (?string $configured, ?string $expected): void {
-    $factory = new RecordingSoapClientFactory(ScriptedSoapClient::returning(null));
+    $factory = new RecordingSoapClientFactory(ScriptedSoapClient::returning(new stdClass));
 
     (new SoapPlcTransport($factory, wsdl: $configured))->call(TRANSPORT_TEST_LOCATION, ServiceMethods::PerformEndOfDay, []);
 
@@ -54,7 +55,7 @@ it('uses the bundled WSDL unless another one is configured', function (?string $
 ]);
 
 it('creates one client per WSDL and location for the lifetime of the transport', function (): void {
-    $factory = new RecordingSoapClientFactory(ScriptedSoapClient::returning(null));
+    $factory = new RecordingSoapClientFactory(ScriptedSoapClient::returning(new stdClass));
     $transport = new SoapPlcTransport($factory);
 
     $transport->call(TRANSPORT_TEST_LOCATION, ServiceMethods::PerformEndOfDay, []);
@@ -70,7 +71,7 @@ it('creates one client per WSDL and location for the lifetime of the transport',
 it('applies the response timeout during the call and restores the previous value', function (bool $fails): void {
     $previous = ini_get('default_socket_timeout');
     ini_set('default_socket_timeout', '45');
-    $client = new ScriptedSoapClient(static fn (): mixed => $fails ? throw new SoapFault('Server', 'Unavailable') : null);
+    $client = new ScriptedSoapClient(static fn (): mixed => $fails ? throw new SoapFault('Server', 'Unavailable') : new stdClass);
 
     try {
         try {
@@ -194,10 +195,51 @@ it('resolves a relative PLC_WSDL against the application, not the working direct
     'URL' => ['https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl', 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl'],
 ]);
 
+it('trims PLC_WSDL once, and uses the bundled WSDL for a blank one', function (?string $configured, string $expected): void {
+    config()->set('post-plc.soap.wsdl', $configured);
+
+    expect(SoapPlcTransport::fromConfig()->wsdl())->toBe($expected === 'bundled' ? SoapPlcTransport::bundledWsdl() : $expected);
+})->with([
+    'null' => [null, 'bundled'],
+    'empty' => ['', 'bundled'],
+    'blank' => ["  \t", 'bundled'],
+    'absolute path with spaces around it' => ['  /srv/plc/ShippingService.wsdl ', '/srv/plc/ShippingService.wsdl'],
+    'URL with a leading space' => [' https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl', 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl'],
+]);
+
+it('requires https for a WSDL loaded over the network, naming the key but not the value', function (string $wsdl): void {
+    config()->set('post-plc.soap.wsdl', $wsdl);
+
+    expect(fn () => SoapPlcTransport::fromConfig())->toThrow(
+        fn (InvalidPlcConfiguration $exception) => expect($exception->getMessage())->toBe('The PLC configuration value post-plc.soap.wsdl must be an https URL. Requests to Post carry credentials and personal data, so plain http is allowed only for localhost, 127.0.0.1 and [::1].')
+            ->and($exception->getMessage())->not->toContain('example.com'),
+    );
+})->with([
+    'http' => ['http://plc-mirror.example.com/ShippingService.svc?wsdl'],
+    'http in capitals' => ['HTTP://plc-mirror.example.com/ShippingService.svc?wsdl'],
+    'ftp' => ['ftp://plc-mirror.example.com/ShippingService.wsdl'],
+    'http with a leading space' => [' http://plc-mirror.example.com/ShippingService.svc?wsdl'],
+]);
+
+it('accepts a local WSDL, an https URL and plain http on a loopback host', function (string $wsdl): void {
+    config()->set('post-plc.soap.wsdl', $wsdl);
+
+    expect(SoapPlcTransport::fromConfig()->wsdl())->toEndWith(str_replace(['resources/plc/'], [''], $wsdl));
+})->with([
+    'relative path' => ['resources/plc/ShippingService.wsdl'],
+    'absolute path' => ['/srv/plc/ShippingService.wsdl'],
+    'Windows path' => ['C:\\plc\\ShippingService.wsdl'],
+    'file URL' => ['file:///srv/plc/ShippingService.wsdl'],
+    'https' => ['https://plc-mirror.example.com/ShippingService.svc?wsdl'],
+    'localhost' => ['http://localhost:8080/ShippingService.svc?wsdl'],
+    '127.0.0.1' => ['http://127.0.0.1:8080/ShippingService.svc?wsdl'],
+    '[::1]' => ['http://[::1]:8080/ShippingService.svc?wsdl'],
+]);
+
 it('binds a replaceable SoapClientFactory and builds the transport from the configuration', function (): void {
     config()->set('post-plc.soap.wsdl', '/srv/plc/ShippingService.wsdl');
     config()->set('post-plc.soap.timeout', 5);
-    $factory = new RecordingSoapClientFactory(ScriptedSoapClient::returning(null));
+    $factory = new RecordingSoapClientFactory(ScriptedSoapClient::returning(new stdClass));
 
     // The test case replaces the factory with one that refuses to build clients; register the package's bindings again.
     app()->register(LaravelPostPlcServiceProvider::class, force: true);
