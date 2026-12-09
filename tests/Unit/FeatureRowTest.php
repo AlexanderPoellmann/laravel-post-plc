@@ -22,3 +22,18 @@ it('normalizes cash on delivery helper values', function (): void {
         ->and($feature->Value3)->toBe('AT001|BIC|Acme GmbH')
         ->and($feature->Value4)->toBe('Order 42');
 });
+
+it('carries Value5', function (): void {
+    $feature = FeatureRow::make(Features::PostPay, 49.9, 'EUR', 'Muster GmbH', 'Order123456', '2025-01-31');
+
+    expect($feature->ThirdPartyID)->toBe(Features::PostPay)
+        ->and($feature->Value4)->toBe('Order123456')
+        ->and($feature->Value5)->toBe('2025-01-31');
+});
+
+it('builds dangerous goods in limited quantity without a value', function (): void {
+    $feature = FeatureRow::limitedQuantityDangerousGoods();
+
+    expect($feature->ThirdPartyID)->toBe(Features::LimitedQuantityDangerousGoods)
+        ->and([$feature->Value1, $feature->Value2, $feature->Value3, $feature->Value4, $feature->Value5])->toBe([null, null, null, null, null]);
+});

@@ -64,7 +64,7 @@ it('hydrates the …Result DTO of every PLC operation with toObject()', function
 ]);
 
 it('maps every operation of the PLC schema in toObject()', function (): void {
-    $operations = array_filter(ServiceMethods::cases(), static fn (ServiceMethods $method): bool => $method->value !== 'ImportPickupOrder');
+    $operations = ServiceMethods::cases();
 
     foreach ($operations as $method) {
         $client = new LaravelPostPlc(transport: new FakePlcTransport([]));
@@ -75,13 +75,6 @@ it('maps every operation of the PLC schema in toObject()', function (): void {
     }
 
     expect($operations)->toHaveCount(14);
-});
-
-it('has no response DTO for the removed ImportPickupOrder', function (): void {
-    $client = new LaravelPostPlc(transport: new FakePlcTransport([]));
-    $client->request(ServiceMethods::from('ImportPickupOrder'), []);
-
-    expect(fn () => $client->toObject())->toThrow(LogicException::class, 'ImportPickupOrder is not an operation of the PLC schema');
 });
 
 it('returns errorCode answers from toObject() and toData() without throwing', function (ServiceMethods $method, string $dataClass): void {

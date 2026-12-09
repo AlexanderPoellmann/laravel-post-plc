@@ -165,17 +165,22 @@ class Shipment extends PlcBase
         return $this;
     }
 
+    /**
+     * What Post does with an undeliverable shipment (Rücksendeoption), sent as
+     * ReturnOptionID. The days are for ReturnOptions::AfterDays.
+     */
     public function returnMode(ReturnOptions $option, ?int $days = null): self
     {
-        $this->add('ReturnModeID', $option->value);
+        $this->add('ReturnOptionID', $option->value);
         $this->add('ReturnDays', $days);
 
         return $this;
     }
 
+    /** How an undeliverable shipment travels back (Rücksendeweg), sent as ReturnModeID. */
     public function returnPath(ReturnPaths $path): self
     {
-        $this->add('ReturnOptionID', $path->value);
+        $this->add('ReturnModeID', $path->value);
 
         return $this;
     }

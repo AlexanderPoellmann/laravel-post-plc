@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use AlexanderPoellmann\LaravelPostPlc\Classes\Address;
+use AlexanderPoellmann\LaravelPostPlc\Classes\Collo;
 use AlexanderPoellmann\LaravelPostPlc\Classes\Shipment;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\FeatureRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PickupDateTimeWindowRow;
@@ -11,8 +12,16 @@ use AlexanderPoellmann\LaravelPostPlc\Enums\DocumentTypes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\LabelSizes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PaperLayouts;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
+use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterEncoding;
+use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterLanguages;
+use AlexanderPoellmann\LaravelPostPlc\Enums\ReturnOptions;
+use AlexanderPoellmann\LaravelPostPlc\Enums\ReturnPaths;
+use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
+use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Support\PayloadNormalizer;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\ShipmentFixtures;
+use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\CapturingSoapClient;
+use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\PlcSoapFake;
 use Spatie\LaravelData\DataCollection;
 
 it('serializes data collections nested directly in array requests', function (): void {
@@ -77,4 +86,46 @@ it('keeps a pickup date hydrated from a PLC response unchanged', function (): vo
     $window = PickupDateTimeWindowRow::from(['Date' => '2026-12-09T00:00:00', 'TimeFrom' => '08:00', 'TimeTo' => '12:00']);
 
     expect($window->Date)->toBe('2026-12-09T00:00:00');
+});
+
+it('sends the return option as ReturnOptionID and the return route as ReturnModeID', function (Closure $build, array $expected): void {
+    $row = $build((new Shipment)->using(PostProductCodes::PaketPremiumInternational)->to(ShipmentFixtures::address('DE')))->get();
+    $payload = PayloadNormalizer::request($row);
+
+    expect(array_intersect_key($payload, array_flip(['ReturnModeID', 'ReturnOptionID', 'ReturnDays'])))->toBe($expected);
+})->with([
+    'option only' => [fn (Shipment $shipment): Shipment => $shipment->returnMode(ReturnOptions::Instant), ['ReturnOptionID' => 1]],
+    'option with days' => [fn (Shipment $shipment): Shipment => $shipment->returnMode(ReturnOptions::AfterDays, 5), ['ReturnDays' => 5, 'ReturnOptionID' => 2]],
+    'route only' => [fn (Shipment $shipment): Shipment => $shipment->returnPath(ReturnPaths::Air), ['ReturnModeID' => 2]],
+    'option and route' => [fn (Shipment $shipment): Shipment => $shipment->returnMode(ReturnOptions::Instant)->returnPath(ReturnPaths::Air), ['ReturnModeID' => 2, 'ReturnOptionID' => 1]],
+]);
+
+it('sends the return fields as the sandbox request Post showed as "auf dem Luftweg" and "Sofort zurück zum Absender"', function (): void {
+    // Post's GUI showed sandbox request 07 (ReturnModeID 2, ReturnOptionID 1, ReturnDays 5)
+    // with the route "auf dem Luftweg" and the option "Sofort zurück zum Absender".
+    config()->set('post-plc.identifier', 'PLC-Sandbox');
+    $client = PlcSoapFake::install()->respondWithEmptyResponse('ImportShipment');
+
+    $shipment = (new Shipment)
+        ->using(PostProductCodes::PaketPremiumInternational)
+        ->withPrinter(PrinterLanguages::PDF, LabelSizes::LONG, PaperLayouts::A5, PrinterEncoding::UTF)
+        ->withNumber('SBX-20261209-07')
+        ->from((new Address)->name('Musterfirma GmbH')->street('Musterstraße 1')->postCode('1010')->city('Wien')->countryCode('AT')
+            ->phone('+43 1 0000000')->email('versand@example.com')->get())
+        ->to((new Address)->name('Erika Musterfrau')->street('Beispielweg 3')->postCode('10115')->city('Berlin')->countryCode('DE')
+            ->phone('+49 30 0000000')->email('erika@example.com')->get())
+        ->parcels([(new Collo)->weight(1.2)->get()])
+        ->returnMode(ReturnOptions::Instant, 5)
+        ->returnPath(ReturnPaths::Air)
+        ->get();
+
+    app(LaravelPostPlc::class)->request(ServiceMethods::ImportShipment, $shipment, true);
+
+    $fixture = new DOMDocument;
+    $fixture->load(CapturingSoapClient::fixtures().'/sandbox/07-ImportShipment-de-return-fields.request.xml');
+    $expected = $fixture->getElementsByTagNameNS('http://post.ondot.at', 'ImportShipment')->item(0);
+    $sent = $client->lastRequestBody()->documentElement;
+
+    expect($expected)->not->toBeNull()
+        ->and($sent?->C14N(exclusive: true))->toBe($expected?->C14N(exclusive: true));
 });

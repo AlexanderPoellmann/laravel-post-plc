@@ -148,7 +148,7 @@ The properties of the DTOs that are hydrated from Post's answers are nullable wh
 
 ### `toObject()` covers every operation
 
-`toObject()` used to throw `LogicException` for every operation except `ImportShipment*` and `CompleteGroupageShipment`. It now returns a DTO for all 14 operations, named after the XSD response: `ImportAddressResult`, `PerformEndOfDayResult`, `PerformEndOfDaySelectResult`, `CancelShipmentsResult`, `GetAllowedServicesForCountryResult`, `GetAvailableTimeWindowsForPickupOrderResult`, `ImportPickupOrderBusinessResult`, `CancelPickupOrderResult` and `BuildGroupageShipmentResult`. Only the deprecated `ImportPickupOrder` still throws. If you caught the `LogicException` to fall back to `toArray()`, you can use the DTO instead.
+`toObject()` used to throw `LogicException` for every operation except `ImportShipment*` and `CompleteGroupageShipment`. It now returns a DTO for all 14 operations, named after the XSD response: `ImportAddressResult`, `PerformEndOfDayResult`, `PerformEndOfDaySelectResult`, `CancelShipmentsResult`, `GetAllowedServicesForCountryResult`, `GetAvailableTimeWindowsForPickupOrderResult`, `ImportPickupOrderBusinessResult`, `CancelPickupOrderResult` and `BuildGroupageShipmentResult`. If you caught the `LogicException` to fall back to `toArray()`, you can use the DTO instead.
 
 `toObject()` and `toData()` do not throw on `errorCode`. If you call `ImportShipmentReturnImage`, `ImportShipmentForce` or `CompleteGroupageShipment` and read the answer with `toObject()`, check `errorCode` yourself; `PlcRequestException::fromErrorAnswer($response, $errorCode, $errorMessage)` gives the package's classification.
 
@@ -208,3 +208,51 @@ $row = $returns->factory()->fromAddresses($customer, $warehouse);
 ```
 
 The manual construction keeps working. `ReturnLabelService::factory()` is new: it builds rows with the credentials of the profile the service sends to.
+
+### Products, services and printer languages follow Post's current mapping file
+
+The enums follow Post's current `PLCMapping.xlsx` (published November 2026, still labelled 2.0 / 26.02.2025). Cases for codes that Post discontinued were removed. The codes themselves still pass through `ProductCode`, `FeatureCode` or a raw string, so a contract that still uses one keeps working:
+
+| Removed | Code | Instead |
+|---|---|---|
+| `PostProductCodes::RetourpaketInternationalStandard` | `66` | `ProductCode::from('66')` or `'66'` |
+| `Features::PreferredDate` (Wunschtermin) | `020` | `FeatureRow::make('020', …)` |
+| `Features::ContractPersonalDelivery` (Vertragssendung persönlich) | `047` | `FeatureRow::make('047')` |
+| `PrinterLanguages::PDFZPL2` | `PDFZPL2` | `PrinterLanguages::PDF` or `ZPL2` |
+
+`PostPlcShippingAdapter` accepts PDF, ZPL2 and None.
+
+Renamed: `PostProductCodes::Kleinpaket` (the legacy code `12`) is now `PostProductCodes::KleinpaketLegacy`. No case is named `Kleinpaket` any more; Post's current "Kleinpaket" is `Kleinpaket2000` (`96`), and "Kleinpaket Plus" is `Kleinpaket2000Plus` (`16`).
+
+`Features::LimitedQuantityDangerousGoods` (`074`) no longer takes a UN number: Post's file gives it no value. `FeatureRow::limitedQuantityDangerousGoods()` takes no argument, and `ShipmentValidator` no longer requires a numeric `Value1`:
+
+```php
+// Before
+FeatureRow::limitedQuantityDangerousGoods('1234');
+
+// Now
+FeatureRow::limitedQuantityDangerousGoods();
+```
+
+New cases: `Features::PostPay` (`201`), `DirectDelivery` (`204`), `SundayDelivery` (`205`), `AnonymisedLabel` (`206`), `CustomsClearancePddp` (`207`), `PickupStationRedirectionBlock` (`209`), and `PostProductCodes::PaketKompakt` (`17`). If you `match` over `Features` or `PostProductCodes` without a `default` arm, add them.
+
+New properties, added as the last constructor parameters, so positional calls keep working: `FeatureRow::$Value5` (with a fifth value parameter on `FeatureRow::make()`) and `ShipmentDocumentEntry::$Reference3`.
+
+### `ImportPickupOrder` was removed
+
+`ServiceMethods::ImportPickupOrder` and `DataTransferObjects\Requests\ImportPickupOrderRequest` were removed. `ImportPickupOrder` is not an operation of the PLC service: SoapClient refused it before sending. Use `ServiceMethods::ImportPickupOrderBusiness` with `ImportPickupOrderBusinessRequest`, which takes the same arguments.
+
+### Return option and return route are sent in the right fields
+
+**Breaking:** the same builder calls now send swapped IDs, which corrects the shipments. Post's `ReturnModeID` is the return route (Rücksendeweg, `ReturnPaths`), and `ReturnOptionID` is the return option (Rücksendeoption, `ReturnOptions`). The builder had them the wrong way round:
+
+| Builder call | Sent before | Sent now |
+|---|---|---|
+| `returnMode(ReturnOptions::Instant)` | `ReturnModeID=1` (read by Post as route "Land-See") | `ReturnOptionID=1` |
+| `returnMode(ReturnOptions::AfterDays, 5)` | `ReturnModeID=2`, `ReturnDays=5` (read as route "Luftweg") | `ReturnOptionID=2`, `ReturnDays=5` |
+| `returnPath(ReturnPaths::Air)` | `ReturnOptionID=2` (read as option "nach … Tagen") | `ReturnModeID=2` |
+| `returnMode(ReturnOptions::Instant)->returnPath(ReturnPaths::Air)` | `ReturnModeID=1`, `ReturnOptionID=2` | `ReturnModeID=2`, `ReturnOptionID=1` |
+
+If you call `returnMode()` and `returnPath()` with what you mean, there is nothing to change: Post now receives it. If you swapped the arguments to get the result you wanted from Post, undo that. If you set `ReturnModeID` and `ReturnOptionID` yourself in an array or with `ShipmentRow::from()`, they are sent as given: put the route in `ReturnModeID` and the option in `ReturnOptionID`.
+
+`ShipmentValidator` reports `shipment.return_days` when `ReturnOptionID` is `AfterDays` (`2`) and `ReturnDays` is missing or not positive. Before, it checked `ReturnModeID`.

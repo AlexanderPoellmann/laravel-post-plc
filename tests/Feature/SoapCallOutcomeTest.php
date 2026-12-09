@@ -16,9 +16,13 @@ const OUTCOME_TEST_LOCATION = 'https://plc.example.com/Post.Webservice/ShippingS
 
 const WCF_DISPATCHER = 'http://schemas.microsoft.com/net/2005/12/windowscommunicationfoundation/dispatcher';
 
-function outcomeOf(SoapClient $client, ServiceMethods $method, bool $trace = false): PlcRequestException
+/** A shipment SoapClient cannot encode: its number is not UTF-8. */
+const INVALID_UTF8_SHIPMENT = ['row' => ['Number' => "SHIPMENT-\xFF"]];
+
+/** @param  array<string, mixed>|null  $payload */
+function outcomeOf(SoapClient $client, ServiceMethods $method, bool $trace = false, ?array $payload = null): PlcRequestException
 {
-    $payload = $method === ServiceMethods::ImportShipment ? ['row' => []] : [];
+    $payload ??= $method === ServiceMethods::ImportShipment ? ['row' => []] : [];
 
     try {
         (new SoapPlcTransport(new RecordingSoapClientFactory($client), trace: $trace))->call(OUTCOME_TEST_LOCATION, $method, $payload);
@@ -162,13 +166,14 @@ it('reports an undecodable answer to an operation that creates no shipment as un
 ]);
 
 it('reports a fault raised before sending as not sent', function (): void {
-    // ImportPickupOrder is not an operation of the WSDL, so SoapClient refuses it before sending.
+    // SoapClient refuses to encode a string that is not UTF-8, before sending.
     $client = ScriptedPlcSoapClient::answering('');
-    $exception = outcomeOf($client, ServiceMethods::ImportPickupOrder);
+    $exception = outcomeOf($client, ServiceMethods::ImportShipment, payload: INVALID_UTF8_SHIPMENT);
 
     expect($client->sent)->toBe([])
         ->and($exception->outcome)->toBe(PlcCallOutcome::NotSent)
-        ->and($exception->errorMessage)->toContain('is not a valid method for this service');
+        ->and($exception->mayHaveCreatedShipment())->toBeFalse()
+        ->and($exception->errorMessage)->toContain('is not a valid utf-8 string');
 });
 
 it('reports a fault raised while loading the WSDL as not sent', function (): void {
@@ -195,7 +200,7 @@ it('never attaches the XML of the previous call to a fault raised before sending
     $response = $transport->call(OUTCOME_TEST_LOCATION, ServiceMethods::PerformEndOfDay, []);
 
     try {
-        $transport->call(OUTCOME_TEST_LOCATION, ServiceMethods::ImportPickupOrder, []);
+        $transport->call(OUTCOME_TEST_LOCATION, ServiceMethods::ImportShipment, INVALID_UTF8_SHIPMENT);
         test()->fail('Expected a PlcRequestException.');
     } catch (PlcRequestException $exception) {
         expect($response->requestXml)->not->toBeNull()

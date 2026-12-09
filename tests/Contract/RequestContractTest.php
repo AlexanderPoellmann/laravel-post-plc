@@ -15,7 +15,6 @@ use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\GetAllowedSer
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\GetAvailableTimeWindowsForPickupOrderRequest;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\ImportAddressRequest;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\ImportPickupOrderBusinessRequest;
-use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\ImportPickupOrderRequest;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\PerformEndOfDayRequest;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\PerformEndOfDaySelectRequest;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentGroupageBuildingRow;
@@ -28,7 +27,6 @@ use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterEncoding;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterLanguages;
 use AlexanderPoellmann\LaravelPostPlc\Enums\SecurePickupLocationTypes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
-use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Support\PayloadNormalizer;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\CapturingSoapClient;
@@ -220,38 +218,22 @@ it('sends every shipment field the package supports', function (): void {
         ->and($row['ColloList'])->toHaveCount(2)
         ->and($row['ColloList'][0]['ColloCodeList'])->toHaveCount(3)
         ->and($row['ColloList'][0]['ColloArticleList'][0])->toHaveCount(12)
-        ->and($row['FeatureList'])->toHaveCount(3)
+        ->and($row['FeatureList'])->toHaveCount(4)
         ->and($row['FeatureList'][1])->toHaveKeys(['Value1', 'Value2', 'Value3', 'Value4', 'Name'])
-        ->and($row['ShipmentDocumentEntryList'][0])->toHaveCount(14)
+        ->and($row['FeatureList'][3])->toHaveKeys(['Value1', 'Value2', 'Value3', 'Value4', 'Value5'])
+        ->and($row['ShipmentDocumentEntryList'][0])->toHaveCount(15)
         ->and($row['OUShipperAddress'])->toHaveCount(23);
 });
 
-it('rejects ImportPickupOrder, which is not a PLC operation', function (): void {
-    PlcSoapFake::install();
+it('sends Value5 of a feature and Reference3 of a shipment document', function (): void {
+    ['body' => $body] = sendThroughContractClient(ServiceMethods::ImportShipment, ContractData::fullShipment(), true);
+    $xpath = new DOMXPath($body);
+    $xpath->registerNamespace('p', 'http://post.ondot.at');
+    $xpath->registerNamespace('m', 'http://Core.Model');
 
-    $request = new ImportPickupOrderRequest(
-        ...contractCredentials(),
-        row: new PickupOrderRow(
-            PickupAddress: ContractData::minimalAddress(),
-            PickupDateTimeWindow: new PickupDateTimeWindowRow('2026-12-09T00:00:00', '08:00', '12:00'),
-            NumberOfPackages: 1,
-            ShipmentNumberList: null,
-            PickupLocationType: PickupLocationTypes::PersonalHandover,
-            SecurePickupLocationType: null,
-            OtherSecurePickupLocation: null,
-            ContactPersonName: 'Max Mustermann',
-            ContactPersonTel: null,
-            ContactPersonEmail: null,
-            Reference1: null,
-            Reference2: null,
-            AcceptTermsAndConditions: true,
-        ),
-    );
-
-    expect(fn () => app(LaravelPostPlc::class)->request(ServiceMethods::ImportPickupOrder, $request))->toThrow(
-        fn (PlcRequestException $exception) => expect($exception->getMessage())->toContain('Function ("ImportPickupOrder") is not a valid method for this service')
-            ->and($exception->getPrevious())->toBeInstanceOf(SoapFault::class),
-    );
+    expect($xpath->evaluate('string(//p:FeatureList/p:AdditionalInformationRow[p:ThirdPartyID="201"]/p:Value5)'))->toBe('2026-12-01')
+        ->and($xpath->evaluate('string(//m:ShipmentDocumentEntry[m:Number="INV-0001"]/m:Reference3)'))->toBe('DOC-REF-3')
+        ->and(WireContract::schemaErrors($body))->toBe([]);
 });
 
 it('notices a key that SoapClient silently drops', function (): void {

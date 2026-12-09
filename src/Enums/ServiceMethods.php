@@ -21,9 +21,6 @@ enum ServiceMethods: string
     case BuildGroupageShipment = 'BuildGroupageShipment';
     case CompleteGroupageShipment = 'CompleteGroupageShipment';
 
-    /** @deprecated PLC API v2.0 documents ImportPickupOrderBusiness. */
-    case ImportPickupOrder = 'ImportPickupOrder';
-
     /**
      * Whether a successful call creates a shipment at Post, so that a failure
      * to read the response must not lead to a retry.

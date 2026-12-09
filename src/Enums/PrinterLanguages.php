@@ -11,6 +11,5 @@ enum PrinterLanguages: string
     case JPEG = 'JPEG';
     case GIF = 'GIF';
     case PNG = 'PNG';
-    case PDFZPL2 = 'PDFZPL2';
     case None = 'None';
 }

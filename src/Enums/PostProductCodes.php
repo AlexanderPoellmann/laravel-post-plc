@@ -4,41 +4,96 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\Enums;
 
+/**
+ * Post's products, named after Post's current PLC mapping file. A code Post
+ * adds later can be sent through ProductCode.
+ */
 enum PostProductCodes: int
 {
+    /** Business Mail Int. */
     case BusinessMailInternational = 89;
+
+    /** Business Mail Int. Select. */
     case BusinessMailInternationalSelect = 90;
+
+    /** Combi-freight Int. Outbound. */
     case CombiFreightInternational = 49;
+
+    /** Combi-freight Österreich. */
     case CombiFreightOesterreich = 47;
+
+    /** Feldpostpaket. */
     case Feldpostpaket = 56;
+
+    /** Kleinpaket (formerly "Kleinpaket 2000"). */
     case Kleinpaket2000 = 96;
+
+    /** Kleinpaket Plus (formerly "Kleinpaket 2000 Plus"). */
     case Kleinpaket2000Plus = 16;
+
+    /** Next Day. */
     case NextDay = 65;
+
+    /** Paket Plus Int. Outbound (Paket International); in PLC's answers "Paket Plus International". */
     case PaketPlusIntOutbound = 70;
+
+    /** Paket Österreich (Paket Standard). */
     case PaketOesterreich = 10;
+
+    /**
+     * Paket Kompakt.
+     *
+     * Offered by PLC (GetAllowedServicesForCountry, AT), but not yet listed
+     * in Post's mapping file.
+     */
+    case PaketKompakt = 17;
+
+    /** Paket Premium Int. Outbound B2B (Paket Premium International); in PLC's answers "Premium Int. Outbound B2B". */
     case PaketPremiumInternational = 45;
+
+    /** Paket Premium Österreich B2B (Paket Premium). */
     case PaketPremiumOesterreichB2B = 31;
+
+    /** Paket Premium select Österreich. */
     case PremiumSelect = 30;
+
+    /** Post Express Int. Outbound. */
     case PostExpressInternational = 46;
+
+    /** Post Express Österreich. */
     case PostExpressOesterreich = 1;
+
+    /** Retourpaket. */
     case Retourpaket = 28;
+
+    /** Retourpaket International. */
     case RetourpaketInternational = 63;
+
+    /** Retourpaket International Abgabe Ausland. */
     case RetourpaketInternationalAbgabeAusland = 4;
-    case RetourpaketInternationalStandard = 66;
+
+    /** Same Day. */
     case SameDay = 64;
+
+    /** Wertpaket Premium. */
     case WertpaketPremium = 97;
+
+    /** Zeitfensterzustellung. */
     case Zeitfensterzustellung = 15;
 
-    /** Legacy product not listed in PLC API v2.0; kept for existing customer contracts. */
+    /** Legacy product not listed in Post's mapping file; kept for existing customer contracts. */
     case PremiumLight = 14;
 
-    /** Legacy product not listed in PLC API v2.0; kept for existing customer contracts. */
-    case Kleinpaket = 12;
+    /**
+     * Legacy product "Kleinpaket", not listed in Post's mapping file; kept for
+     * existing customer contracts. Post's current "Kleinpaket" is Kleinpaket2000 (96).
+     */
+    case KleinpaketLegacy = 12;
 
-    /** Legacy product not listed in PLC API v2.0; kept for existing customer contracts. */
+    /** Legacy product not listed in Post's mapping file; kept for existing customer contracts. */
     case PaeckchenMMitSendungsverfolgung = 78;
 
-    /** Legacy product not listed in PLC API v2.0; kept for existing customer contracts. */
+    /** Legacy product not listed in Post's mapping file; kept for existing customer contracts. */
     case PaketLightIntNonBoxableOutbound = 69;
 
     public function apiValue(): string
@@ -67,7 +122,7 @@ enum PostProductCodes: int
     {
         return in_array($this, [
             self::PremiumLight,
-            self::Kleinpaket,
+            self::KleinpaketLegacy,
             self::PaeckchenMMitSendungsverfolgung,
             self::PaketLightIntNonBoxableOutbound,
         ], true);
@@ -79,7 +134,6 @@ enum PostProductCodes: int
             self::Retourpaket,
             self::RetourpaketInternational,
             self::RetourpaketInternationalAbgabeAusland,
-            self::RetourpaketInternationalStandard,
         ], true);
     }
 
@@ -100,7 +154,6 @@ enum PostProductCodes: int
             self::BusinessMailInternationalSelect,
             self::RetourpaketInternational,
             self::RetourpaketInternationalAbgabeAusland,
-            self::RetourpaketInternationalStandard,
             self::PaketPremiumInternational,
             self::CombiFreightInternational,
             self::PostExpressInternational,
@@ -109,6 +162,7 @@ enum PostProductCodes: int
             self::PaeckchenMMitSendungsverfolgung => 'international',
 
             self::PaketOesterreich,
+            self::PaketKompakt,
             self::CombiFreightOesterreich,
             self::PaketPremiumOesterreichB2B,
             self::PremiumSelect,
@@ -147,7 +201,6 @@ enum PostProductCodes: int
         return match ($this) {
             self::RetourpaketInternational,
             self::RetourpaketInternationalAbgabeAusland,
-            self::RetourpaketInternationalStandard,
             self::PaketPlusIntOutbound,
             self::PaketPremiumInternational => true,
             default => false,

@@ -204,11 +204,6 @@ class LaravelPostPlc
             ServiceMethods::BuildGroupageShipment => BuildGroupageShipmentResult::class,
             ServiceMethods::CompleteGroupageShipment => CompleteGroupageShipmentResult::class,
             null => throw new LogicException('No PLC call has been made yet.'),
-            // Only the deprecated ImportPickupOrder is left, which the PLC schema no longer defines.
-            default => throw new LogicException(sprintf(
-                '%s is not an operation of the PLC schema and has no response DTO. Use ImportPickupOrderBusiness.',
-                $this->method->value,
-            )),
         };
 
         return $this->readingShipmentResponse(fn (): Data => $dataClass::from($this->toArray()));

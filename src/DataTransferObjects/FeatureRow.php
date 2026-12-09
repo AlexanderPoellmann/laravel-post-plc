@@ -24,6 +24,8 @@ class FeatureRow extends Data
         public readonly ?string $Value3 = null,
         public readonly ?string $Value4 = null,
         public readonly ?string $Name = null,
+        /** AdditionalInformationRow.Value5; for PostPay (201) the order date, e.g. 2025-01-31. */
+        public readonly ?string $Value5 = null,
     ) {}
 
     public static function make(
@@ -32,6 +34,7 @@ class FeatureRow extends Data
         int|float|string|null $value2 = null,
         int|float|string|null $value3 = null,
         int|float|string|null $value4 = null,
+        int|float|string|null $value5 = null,
     ): static {
         return new static(
             ThirdPartyID: $feature,
@@ -39,6 +42,7 @@ class FeatureRow extends Data
             Value2: self::stringValue($value2),
             Value3: self::stringValue($value3),
             Value4: self::stringValue($value4),
+            Value5: self::stringValue($value5),
         );
     }
 
@@ -157,9 +161,9 @@ class FeatureRow extends Data
         return self::make(Features::ShortStoragePeriod, $days);
     }
 
-    public static function limitedQuantityDangerousGoods(int|string $unNumber): static
+    public static function limitedQuantityDangerousGoods(): static
     {
-        return self::make(Features::LimitedQuantityDangerousGoods, $unNumber);
+        return self::make(Features::LimitedQuantityDangerousGoods);
     }
 
     public static function reusableBoxSmall(): static
@@ -187,6 +191,11 @@ class FeatureRow extends Data
         return self::make(Features::LateDelivery);
     }
 
+    /**
+     * Rückschein (009). Post's changelog 1.7 calls it discontinued as of
+     * 01.10.2021, but the current mapping file and GetAllowedServicesForCountry
+     * still offer it.
+     */
     public static function returnReceipt(): static
     {
         return self::make(Features::ReturnReceipt);

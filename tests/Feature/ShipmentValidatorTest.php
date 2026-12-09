@@ -10,7 +10,10 @@ use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\FeatureRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentDocumentEntry;
 use AlexanderPoellmann\LaravelPostPlc\Enums\CustomsOptions;
 use AlexanderPoellmann\LaravelPostPlc\Enums\DocumentTypes;
+use AlexanderPoellmann\LaravelPostPlc\Enums\Features;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
+use AlexanderPoellmann\LaravelPostPlc\Enums\ReturnOptions;
+use AlexanderPoellmann\LaravelPostPlc\Enums\ReturnPaths;
 use AlexanderPoellmann\LaravelPostPlc\Enums\Units;
 use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServices;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\ShipmentFixtures;
@@ -349,3 +352,65 @@ it('validates the shared shipment reference', function (?string $reference, arra
     '50 multibyte characters' => [str_repeat('ü', 50), []],
     '51 characters' => [str_repeat('x', 51), [['shipment.reference_length', 'reference']]],
 ]);
+
+it('requires ReturnDays for return option AfterDays, sent as ReturnOptionID', function (Closure $build, bool $valid): void {
+    $shipment = $build((new Shipment)
+        ->using(PostProductCodes::PaketPremiumInternational)
+        ->from(ShipmentFixtures::address('AT', true))
+        ->to(ShipmentFixtures::address('DE', true))
+        ->parcels([(new Collo)->weight(1.2)->get()]))
+        ->get();
+
+    $result = app(ShipmentValidator::class)->validate($shipment);
+
+    expect($result->has('shipment.return_days'))->toBe(! $valid)
+        ->and($result->isValid())->toBe($valid);
+})->with([
+    'after days, with days' => [fn (Shipment $shipment): Shipment => $shipment->returnMode(ReturnOptions::AfterDays, 5), true],
+    'after days, without days' => [fn (Shipment $shipment): Shipment => $shipment->returnMode(ReturnOptions::AfterDays), false],
+    'after days, zero days' => [fn (Shipment $shipment): Shipment => $shipment->returnMode(ReturnOptions::AfterDays, 0), false],
+    'immediately, by air' => [fn (Shipment $shipment): Shipment => $shipment->returnMode(ReturnOptions::Instant)->returnPath(ReturnPaths::Air), true],
+    'route 2 alone is not option 2' => [fn (Shipment $shipment): Shipment => $shipment->returnPath(ReturnPaths::Air), true],
+]);
+
+it('accepts dangerous goods in limited quantity without a value', function (): void {
+    $shipment = (new Shipment)
+        ->using(PostProductCodes::PaketOesterreich)
+        ->to(ShipmentFixtures::address('AT'))
+        ->withFeatures([FeatureRow::limitedQuantityDangerousGoods()])
+        ->get();
+
+    expect(FeatureRow::limitedQuantityDangerousGoods()->Value1)->toBeNull()
+        ->and(app(ShipmentValidator::class)->validate($shipment)->isValid())->toBeTrue();
+});
+
+it('accepts the services added to Post\'s mapping file with their values', function (FeatureRow $feature): void {
+    $shipment = (new Shipment)
+        ->using(PostProductCodes::PaketOesterreich)
+        ->to(ShipmentFixtures::address('AT', true))
+        ->withFeatures([$feature])
+        ->get();
+
+    expect(app(ShipmentValidator::class)->validate($shipment)->errors())->toBe([]);
+})->with([
+    'PostPay' => [FeatureRow::make(Features::PostPay, '49.90', 'EUR', 'Muster GmbH', 'Order123456', '2025-01-31')],
+    'Direkt Zustellung' => [FeatureRow::make(Features::DirectDelivery, 'LOCKER-0001')],
+    'Sonntagszustellung' => [FeatureRow::make(Features::SundayDelivery)],
+    'Anonymisiertes Label' => [FeatureRow::make(Features::AnonymisedLabel)],
+    'Verzollung PDDP im DL' => [FeatureRow::make(Features::CustomsClearancePddp)],
+    'Umleitungssperre Poststation' => [FeatureRow::make(Features::PickupStationRedirectionBlock)],
+]);
+
+it('limits Value5 to 50 characters like the other values', function (): void {
+    $shipment = (new Shipment)
+        ->using(PostProductCodes::PaketOesterreich)
+        ->to(ShipmentFixtures::address('AT'))
+        ->withFeatures([FeatureRow::make(Features::PostPay, '49.90', 'EUR', 'Muster GmbH', 'Order123456', str_repeat('1', 51))])
+        ->get();
+
+    $errors = app(ShipmentValidator::class)->validate($shipment)->errors();
+
+    expect($errors)->toHaveCount(1)
+        ->and($errors[0]->code)->toBe('feature.value_too_long')
+        ->and($errors[0]->path)->toBe('FeatureList.0.Value5');
+});

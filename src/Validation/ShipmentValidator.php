@@ -249,6 +249,7 @@ final readonly class ShipmentValidator
             'Value2' => $feature->Value2,
             'Value3' => $feature->Value3,
             'Value4' => $feature->Value4,
+            'Value5' => $feature->Value5,
         ] as $property => $value) {
             if ($value !== null && mb_strlen($value) > 50) {
                 $result->add('feature.value_too_long', $path.'.'.$property, $property.' may not exceed 50 characters.');
@@ -312,11 +313,6 @@ final readonly class ShipmentValidator
                 $this->requireValue($feature->Value1, $path.'.Value1', $result);
                 break;
 
-            case Features::LimitedQuantityDangerousGoods:
-            case Features::PreferredDate:
-                $this->requireNumericValue($feature->Value1, $path.'.Value1', $result);
-                break;
-
             case Features::PreferredNeighbor:
                 $this->requireValue($feature->Value1, $path.'.Value1', $result);
                 $this->requireValue($feature->Value2, $path.'.Value2', $result);
@@ -363,9 +359,9 @@ final readonly class ShipmentValidator
 
     private function validateReturnOptions(ShipmentRow $shipment, ValidationResult $result): void
     {
-        if ($shipment->ReturnModeID === ReturnOptions::AfterDays->value
+        if ($shipment->ReturnOptionID === ReturnOptions::AfterDays->value
             && ($shipment->ReturnDays === null || $shipment->ReturnDays <= 0)) {
-            $result->add('shipment.return_days', 'ReturnDays', 'ReturnDays must be greater than zero when ReturnModeID is AfterDays.');
+            $result->add('shipment.return_days', 'ReturnDays', 'ReturnDays must be greater than zero when ReturnOptionID is AfterDays.');
         }
     }
 

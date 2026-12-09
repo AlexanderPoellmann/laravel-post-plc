@@ -116,7 +116,7 @@ it('serializes all documented printer formats', function (string $language): voi
 
     expect(PayloadNormalizer::request($shipment)['PrinterObject'])
         ->toHaveKey('LanguageID', $language)->toHaveKey('PaperLayoutID', '100x150');
-})->with(['ZPL2', 'PDF', 'JPEG', 'GIF', 'PNG', 'PDFZPL2', 'None']);
+})->with(['ZPL2', 'PDF', 'JPEG', 'GIF', 'PNG', 'None']);
 
 it('serializes the secure pickup location under the v2 ID field name', function (): void {
     $address = (new Address)

@@ -146,6 +146,7 @@ final class ContractData
                 FeatureRow::cashOnDeliveryInternational(49.9, 'eur', 'AT000000000000000000', 'MUSTATWWXXX', 'Max Mustermann', 'ZAHLUNG-0001'),
                 new FeatureRow(Features::AdditionalInsurance, '1000', 'EUR', 'Wert3', 'Wert4', 'Zusatzversicherung'),
                 FeatureRow::make(Features::PreferredNeighbor, 'Erika Musterfrau', 'Musterstraße 3', 'Tür 4', 'Hof'),
+                FeatureRow::make(Features::PostPay, '49.9', 'EUR', 'Musterfirma GmbH', 'ORDER-0001', '2026-12-01'),
             ])
             ->shipmentDocuments([
                 ShipmentDocumentEntry::from([
@@ -161,6 +162,7 @@ final class ContractData
                     'MultimediaFileName' => 'rechnung.pdf',
                     'Reference1' => 'DOC-REF-1',
                     'Reference2' => 'DOC-REF-2',
+                    'Reference3' => 'DOC-REF-3',
                     'ThirdPartyType' => 'Invoice',
                     'Operation' => 'Insert',
                 ]),

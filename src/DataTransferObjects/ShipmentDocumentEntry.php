@@ -27,5 +27,6 @@ class ShipmentDocumentEntry extends Data
         public readonly ?string $Reference2 = null,
         public readonly ?string $ThirdPartyType = null,
         public readonly ?string $Operation = null,
+        public readonly ?string $Reference3 = null,
     ) {}
 }

@@ -68,7 +68,7 @@ final readonly class ReturnShipmentFactory
         }
 
         throw new InvalidArgumentException(
-            'International returns require an explicit PLC return product because products 04, 63 and 66 depend on the customer contract and return workflow.',
+            'International returns require an explicit PLC return product because products 04 and 63 depend on the customer contract and return workflow.',
         );
     }
 }

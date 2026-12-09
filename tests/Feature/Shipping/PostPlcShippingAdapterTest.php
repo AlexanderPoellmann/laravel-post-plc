@@ -244,7 +244,7 @@ it('normalizes combined PDF and ZPL documents without linking a batch to one par
         'pdfData' => base64_encode('%PDF-batch'),
         'zplLabelData' => '^XA^XZ',
     ]);
-    $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10', PrinterLanguages::PDFZPL2);
+    $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10', PrinterLanguages::PDF);
     $result = $adapter->createShipment(new Shipment($this->shipment->sender, $this->shipment->recipient, [new Parcel(1000), new Parcel(2000)], 'ORDER-1'));
 
     expect(array_map(static fn ($number): array => $number->toArray(), $result->trackingNumbers))

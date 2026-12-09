@@ -45,8 +45,11 @@ class ShipmentRow extends Data
         public readonly ?bool $CustomDataBit2,
         public readonly ?string $CustomerProduct,
         public readonly ?string $RefBarcodeType,
+        /** The return route (Rücksendeweg), a ReturnPaths value. */
         public readonly ?int $ReturnModeID,
+        /** The days for return option ReturnOptions::AfterDays. */
         public readonly ?int $ReturnDays,
+        /** The return option (Rücksendeoption), a ReturnOptions value. */
         public readonly ?int $ReturnOptionID,
         #[DataCollectionOf(ColloRow::class)]
         public readonly ?DataCollection $ColloList,

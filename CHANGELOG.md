@@ -27,7 +27,7 @@ All notable changes to `laravel-post-plc` will be documented in this file.
 - **Breaking:** response DTO properties are nullable wherever the schema declares the element `nillable`: `ColloCodeRow::$Code`, all three of `ErrorRow`, `CarrierServiceRow::$ThirdPartyID`, `$Name` and `$OrderID`, `AdditionalInformationResult::$ThirdPartyID` and `$Name`, `PickupDateTimeWindowRow::$TimeFrom` and `$TimeTo`, `ColloArticleRow::$ArticleName` and `$CustomsOptionID`.
 - Add: `ShipmentValidator` reports a missing `ArticleName` or `CustomsOptionID` of a `ColloArticleRow` as `article.required`, which the non-null types enforced before.
 - Add: `Casts\PlcDecimalCast` reads the `xs:decimal` values `SoapClient` returns as strings (`ColloRow::$Weight`, `ColloArticleRow::$Quantity`, `$ValueOfGoodsPerUnit`, `$ConsumerUnitNetWeight`) as numbers. A value that is not an `xs:decimal` fails hydration, which becomes `PlcResponseException` for shipment-creating operations. Requests are sent unchanged.
-- Add: `toObject()` returns a DTO for every PLC operation: new `ImportAddressResult`, `PerformEndOfDayResult`, `PerformEndOfDaySelectResult` (with `errorList` of `ErrorRow`), `CancelShipmentsResult`, `GetAllowedServicesForCountryResult`, `GetAvailableTimeWindowsForPickupOrderResult`, `ImportPickupOrderBusinessResult`, `CancelPickupOrderResult` and `BuildGroupageShipmentResult`. Only the deprecated `ImportPickupOrder` still throws `LogicException`.
+- Add: `toObject()` returns a DTO for every PLC operation: new `ImportAddressResult`, `PerformEndOfDayResult`, `PerformEndOfDaySelectResult` (with `errorList` of `ErrorRow`), `CancelShipmentsResult`, `GetAllowedServicesForCountryResult`, `GetAvailableTimeWindowsForPickupOrderResult`, `ImportPickupOrderBusinessResult`, `CancelPickupOrderResult` and `BuildGroupageShipmentResult`.
 - **Breaking:** `PostPlcShippingAdapter` requires `Shipment::$reference`, because Post's answer carries no shipment number and cancelling needs the `Number`. A missing or blank reference (`shipment.reference_required`) or one longer than 50 characters (`shipment.reference_length`) throws `ShipmentValidationException` before anything is sent. Add `ShipmentValidator::validateReference()`.
 - **Breaking:** the adapter's tracking number per parcel is Post's own parcel number (`NumberTypeID` `213`), with every other code of the parcel in `TrackingNumber::$aliases`. Before, it was the first code, which for product 45 to Germany is the partner's `122201` code. Requires `alexanderpoellmann/shipping-contracts` with `TrackingNumber::$aliases`.
 - **Breaking:** a SOAP fault of WCF's dispatcher for a message that never reached the operation (`DeserializationFailed`, `ActionNotSupported` or `InvalidMessage` in the dispatcher namespace, matched by namespace URI and local name) is `PlcCallOutcome::Rejected` instead of `Unknown`. `InternalServiceFault` and `Server` faults stay `Unknown`.
@@ -38,6 +38,25 @@ All notable changes to `laravel-post-plc` will be documented in this file.
 - Add: `forProfile(string|PlcConfiguration $profile)` on `PostPlcShippingAdapter`, `AllowedServicesResolver`, `ReturnShipmentFactory` and `ReturnLabelService`, returning a new instance that sends with the profile's credentials to its endpoint.
 - Add: `ReturnLabelService::factory()`, a `ReturnShipmentFactory` for the profile the service sends to, so that a return row and its endpoint come from the same profile.
 - Docs: error answers carry an error label in `pdfData`; every rejected import leaves a codeless error record in PLC that `CancelShipments` cannot find (`SN#10020`); PLC does not enforce unique shipment numbers; `toObject()` and `toData()` do not throw on `errorCode`.
+
+- **Breaking:** remove `PostProductCodes::RetourpaketInternationalStandard` (`66` Retourpaket International Standard). Post's current mapping file no longer lists it; Post gives no date. The code still passes through `ProductCode`.
+- **Breaking:** remove `Features::PreferredDate` (`020` Wunschtermin). Post's current mapping file no longer lists it; Post gives no date. The code still passes through `FeatureCode`.
+- **Breaking:** remove `Features::ContractPersonalDelivery` (`047` Vertragssendung persönlich), discontinued as of 31.12.2020 (Post's changelog 1.5). The code still passes through `FeatureCode`.
+- **Breaking:** remove `PrinterLanguages::PDFZPL2`. Post's current mapping file no longer lists it; Post gives no date. `PostPlcShippingAdapter` accepts PDF, ZPL2 and None.
+- **Breaking:** rename `PostProductCodes::Kleinpaket` (legacy code `12`) to `KleinpaketLegacy`. No case is named `Kleinpaket`.
+- **Breaking:** `FeatureRow::limitedQuantityDangerousGoods()` takes no argument, and `ShipmentValidator` no longer requires a numeric `Value1` for `074` Gefahrgut - begrenzte Menge (LQ): Post's current mapping file gives it no value.
+- **Breaking:** remove `ServiceMethods::ImportPickupOrder` and `ImportPickupOrderRequest`, which are not operations of the PLC service. Use `ImportPickupOrderBusiness`.
+- Add: `Features::PostPay` (`201`, Value1–Value5: amount, currency, merchant name, order number, order date).
+- Add: `Features::DirectDelivery` (`204` Direkt Zustellung, Value1: locker ID).
+- Add: `Features::SundayDelivery` (`205` Sonntagszustellung).
+- Add: `Features::AnonymisedLabel` (`206` Anonymisiertes Label).
+- Add: `Features::CustomsClearancePddp` (`207` Verzollung PDDP im DL).
+- Add: `Features::PickupStationRedirectionBlock` (`209` Umleitungssperre Poststation).
+- Add: `PostProductCodes::PaketKompakt` (`17`), offered by PLC for Austria but not yet listed in Post's mapping file; domestic, like `10`.
+- Add: `FeatureRow::$Value5` (`AdditionalInformationRow.Value5`, PostPay's order date) and a fifth value parameter on `FeatureRow::make()`; `feature.value_too_long` covers it.
+- Add: `ShipmentDocumentEntry::$Reference3`.
+- Docs: enum docblocks give Post's current names, such as "Kleinpaket" (`96`) and "Kleinpaket Plus" (`16`), and the value fields of each service. `Features::ReturnReceipt` (`009` Rückschein) stays: Post's changelog 1.7 calls it discontinued as of 01.10.2021, but the current mapping file and `GetAllowedServicesForCountry` still offer it.
+- **Breaking:** fix the return fields: `returnMode(ReturnOptions)` is sent as `ReturnOptionID` (Rücksendeoption) and `returnPath(ReturnPaths)` as `ReturnModeID` (Rücksendeweg). They were swapped, so Post read the option as the route and the route as the option. `ShipmentValidator` checks `ReturnDays` against `ReturnOptionID` `AfterDays`. See `UPGRADING.md`.
 
 ## 0.2.0
 

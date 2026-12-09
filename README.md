@@ -11,7 +11,7 @@ A Laravel integration for the Austrian Post Label Center (Post Label Center / PL
 
 The official API description and example requests, responses, and labels can be downloaded from Austrian Post's [Post Label Center documentation downloads](https://www.post.at/g/c/post-labelcenter-dokumente).
 
-The package models the current PLC API v2.0 contract (26 February 2025), including all 14 documented service methods, 22 current products and 49 additional-service codes. Legacy product constants from earlier PLC documentation remain available for existing customer contracts.
+The package models the PLC API v2.0 contract (26 February 2025) with all 14 service methods, and the products, additional services and lists of Post's current mapping file (`PLCMapping.xlsx`, published November 2026 and still labelled 2.0): 21 products, plus Paket Kompakt (`17`), which PLC offers but the file does not list yet, and 53 additional-service codes. The file also lists `047` Vertragssendung persönlich, which Post discontinued at the end of 2020; it has no enum case. Legacy product constants from earlier PLC documentation remain available for existing customer contracts.
 
 Austrian Post PLC documentation: https://www.post.at/g/c/post-labelcenter-dokumente
 
@@ -113,7 +113,7 @@ $thermal = $adapter->withPrinter(
 );
 ```
 
-The adapter supports PDF, ZPL2, PDFZPL2 and None through `ImportShipment`. JPEG, GIF and PNG require the native `ImportShipmentReturnImage` workflow and are rejected by this adapter. PDF is decoded from PLC's base64 response; ZPL remains raw text. A combined response returns both documents.
+The adapter supports PDF, ZPL2 and None through `ImportShipment`. JPEG, GIF and PNG require the native `ImportShipmentReturnImage` workflow and are rejected by this adapter. PDF is decoded from PLC's base64 response; ZPL remains raw text. A response with both PDF and ZPL data returns both documents.
 
 The adapter returns one `TrackingNumber` per parcel that has at least one collo code. Its `value` is Post's own parcel number, the code with `NumberTypeID` `213`, which is the barcode on Post's domestic labels. Every other non-empty code of the same parcel is in `aliases`, in the order of Post's answer. For example, Post's answer for product 45 to Germany lists the partner's parcel code (`NumberTypeID` `122201`, printed as the main barcode of the partner network) before Post's `213` code: the `213` code is the `value` and the partner's code is the alias. A parcel without a `213` code gets its first non-empty code as the `value` and the rest as aliases. Parcels without codes get no tracking number. Documents are associated with a tracking number only when the response contains exactly one parcel and one tracking number.
 
@@ -192,6 +192,12 @@ $result = LaravelPostPlc::toObject();
 ```
 
 `withPrinter()` uses the PLC defaults (`100x200`, `2xA5inA4`, PDF/UTF) unless overridden.
+
+Return settings say what Post does with a shipment it cannot deliver. `returnMode(ReturnOptions $option, ?int $days = null)` sets the return option (Rücksendeoption), sent as `ReturnOptionID`: `Instant`, `AfterDays` (with the days, sent as `ReturnDays`) or `Obsolete`. `returnPath(ReturnPaths $path)` sets the return route (Rücksendeweg), sent as `ReturnModeID`: `LandSea` or `Air`:
+
+```php
+$shipment->returnMode(ReturnOptions::AfterDays, 5)->returnPath(ReturnPaths::Air);
+```
 
 ### Dates and time zone
 
@@ -290,7 +296,7 @@ This keeps three concerns separate: what PLC currently offers, what the merchant
 
 ## Forward-compatible product and feature codes
 
-Enums cover every product and additional service in PLC API v2.0, but the wire boundary is intentionally not limited to enums. If Austrian Post introduces a new code before this package is released again, pass it through `ProductCode`, `FeatureCode`, or a raw string:
+Enums cover every product and additional service in Post's current mapping file, but the wire boundary is intentionally not limited to enums. If Austrian Post introduces a new code before this package is released again, pass it through `ProductCode`, `FeatureCode`, or a raw string:
 
 ```php
 use AlexanderPoellmann\LaravelPostPlc\ValueObjects\ProductCode;
@@ -347,7 +353,7 @@ $returnShipment = app(ReturnShipmentFactory::class)->fromOutbound(
 );
 ```
 
-The original recipient becomes the return sender. For international returns the factory deliberately requires an explicit product because PLC currently documents three international return variants (`04`, `63`, `66`) and the correct choice depends on the customer contract/workflow:
+The original recipient becomes the return sender. For international returns the factory deliberately requires an explicit product because PLC currently documents two international return variants (`04`, `63`) and the correct choice depends on the customer contract/workflow:
 
 ```php
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
@@ -355,7 +361,7 @@ use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 $returnShipment = app(ReturnShipmentFactory::class)->fromOutbound(
     $originalShipment,
     $warehouseAddress,
-    PostProductCodes::RetourpaketInternationalStandard,
+    PostProductCodes::RetourpaketInternational,
     parcels: [(new \AlexanderPoellmann\LaravelPostPlc\Classes\Collo)->weight(1.2)->get()],
 );
 ```
@@ -443,7 +449,7 @@ The current service enum contains every operation documented by PLC API v2.0:
 - `BuildGroupageShipment`
 - `CompleteGroupageShipment`
 
-Typed DTOs are provided for groupage rows/requests and pickup orders. The old `ImportPickupOrder` enum/request remains available only for source compatibility with earlier package versions; new integrations should use `ImportPickupOrderBusiness`.
+Typed DTOs are provided for groupage rows/requests and pickup orders (`ImportPickupOrderBusiness`).
 
 `toObject()` hydrates the answer of every operation into a DTO named after the XSD response, in `AlexanderPoellmann\LaravelPostPlc\DataTransferObjects`:
 
@@ -464,9 +470,7 @@ Typed DTOs are provided for groupage rows/requests and pickup orders. The old `I
 | `BuildGroupageShipment` | `BuildGroupageShipmentResult` | `errorCode`, `errorMessage` |
 | `CompleteGroupageShipment` | `CompleteGroupageShipmentResult` | `CompleteGroupageShipmentResult` (one `ColloRow`), `labelData`, `errorCode`, `errorMessage` |
 
-Only the deprecated `ImportPickupOrder` has no DTO; `toObject()` throws `LogicException` for it.
-
-Response DTOs accept SOAP collection wrappers with one or multiple parcels, tracking codes and images. Their properties are nullable wherever the schema lets Post send nil, so for example `ColloCodeRow::$OUCarrierThirdPartyID` is `null` on Post's real codes. `xs:decimal` values (`Weight`, `Quantity`, `ValueOfGoodsPerUnit`, `ConsumerUnitNetWeight`), which `SoapClient` returns as strings such as `"1.2000"`, are read as numbers; a value that is not a decimal fails hydration. `toArray()` preserves the raw response structure. Printer languages include `PDF`, `ZPL2`, `JPEG`, `GIF`, `PNG`, `PDFZPL2` and `None`.
+Response DTOs accept SOAP collection wrappers with one or multiple parcels, tracking codes and images. Their properties are nullable wherever the schema lets Post send nil, so for example `ColloCodeRow::$OUCarrierThirdPartyID` is `null` on Post's real codes. `xs:decimal` values (`Weight`, `Quantity`, `ValueOfGoodsPerUnit`, `ConsumerUnitNetWeight`), which `SoapClient` returns as strings such as `"1.2000"`, are read as numbers; a value that is not a decimal fails hydration. `toArray()` preserves the raw response structure. Printer languages include `PDF`, `ZPL2`, `JPEG`, `GIF`, `PNG` and `None`.
 
 ## Customs and importer data
 

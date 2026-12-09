@@ -51,8 +51,8 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
         private PrinterEncoding $encoding = PrinterEncoding::UTF,
         ?ShipmentValidator $validator = null,
     ) {
-        if (! in_array($printerLanguage, [PrinterLanguages::PDF, PrinterLanguages::ZPL2, PrinterLanguages::PDFZPL2, PrinterLanguages::None], true)) {
-            throw new InvalidArgumentException('The shipping adapter supports PDF, ZPL2, PDFZPL2 and None. Use the native ImportShipmentReturnImage operation for image labels.');
+        if (! in_array($printerLanguage, [PrinterLanguages::PDF, PrinterLanguages::ZPL2, PrinterLanguages::None], true)) {
+            throw new InvalidArgumentException('The shipping adapter supports PDF, ZPL2 and None. Use the native ImportShipmentReturnImage operation for image labels.');
         }
 
         $this->product = $product === null ? null : ProductCode::from($product);
