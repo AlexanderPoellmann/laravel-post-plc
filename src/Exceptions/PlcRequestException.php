@@ -13,30 +13,29 @@ use SoapFault;
 use Throwable;
 
 /**
- * A PLC call did not return a usable answer: Post answered with an
- * errorCode, or the SOAP call failed (a SoapFault, with the fault as the
- * previous exception). $outcome says whether Post may still have carried
- * out the request; see isSafeToResend(), mayHaveChangedState() and
- * mayHaveCreatedShipment().
+ * A PLC call failed: PLC responded with an errorCode or an empty body, or the
+ * SOAP call failed (a SoapFault, with the fault as the previous exception).
+ * $outcome says whether PLC may have carried out the request; see
+ * isSafeToResend(), mayHaveChangedState() and mayHaveCreatedShipment().
  */
 final class PlcRequestException extends RuntimeException
 {
     /**
-     * The errorCode of an empty answer to an operation that creates no
-     * shipment. It is set by the package, not by Post: see emptyResponse().
+     * The errorCode of an empty response to an operation that creates no
+     * shipment. The package sets it, not PLC: see emptyResponse().
      */
     public const string EMPTY_RESPONSE = 'EmptyResponse';
 
-    /** The advice of an Unknown message for an operation that only reads from Post. */
+    /** Advice appended to an Unknown message for a read-only operation. */
     private const string READ_ONLY_ADVICE = 'The request only reads from PLC and can be resent.';
 
-    /** The advice of an Unknown message for an operation that changes state at Post. */
+    /** Advice appended to an Unknown message for an operation that changes state in PLC. */
     private const string LOOK_UP_ADVICE = 'look it up in PLC before resending it.';
 
     private const string UNKNOWN_ERROR = 'Unknown PLC error';
 
     /**
-     * @param  PlcResponse|null  $response  Post's answer, when it answered with an errorCode
+     * @param  PlcResponse|null  $response  the response, when PLC responded with an errorCode or an empty body
      * @param  ?string  $requestXml  the SOAP request of a failed call, when tracing is enabled
      * @param  ?string  $responseXml  the SOAP response of a failed call, when tracing is enabled
      * @param  PlcCallOutcome  $outcome  NotSent: safe to resend; Rejected: fix and resend; Unknown: look it up in PLC first, unless the operation is read-only
@@ -77,14 +76,13 @@ final class PlcRequestException extends RuntimeException
     }
 
     /**
-     * Post answered with an errorCode. When the answer also carries tracking
-     * codes or shipment documents, the shipment may exist, so the outcome is
-     * Unknown; otherwise Post rejected the request.
+     * PLC responded with an errorCode. The outcome is Rejected, or Unknown when
+     * the response also carries tracking codes or shipment documents, because
+     * the shipment may then exist.
      *
-     * Without $errorCode and $errorMessage, they are read from the answer's
-     * errorCode and errorMessage.
+     * A null $errorCode or $errorMessage is read from the response.
      *
-     * @throws InvalidArgumentException when no $errorCode is given and the answer carries none
+     * @throws InvalidArgumentException when no $errorCode is given and the response carries none
      */
     public static function fromErrorResponse(PlcResponse $response, ?string $errorCode = null, ?string $errorMessage = null): self
     {
@@ -125,11 +123,12 @@ final class PlcRequestException extends RuntimeException
     }
 
     /**
-     * Post answered an operation that creates no shipment with an empty body.
-     * The answer says nothing about what Post did, so the outcome is Unknown.
-     * $response carries a null result and the raw answer, even without tracing.
+     * PLC responded to an operation that creates no shipment with an empty
+     * body, which says nothing about what PLC did, so the outcome is Unknown.
+     * $response carries a null result and the raw response, also without
+     * tracing.
      *
-     * @param  ?string  $responseXml  the raw answer, when tracing is enabled
+     * @param  ?string  $responseXml  the raw response, when tracing is enabled
      */
     public static function emptyResponse(PlcResponse $response, ?string $responseXml = null, ?Throwable $previous = null): self
     {
@@ -157,10 +156,9 @@ final class PlcRequestException extends RuntimeException
     }
 
     /**
-     * Whether the same request can be sent again as it is, without being
-     * carried out twice: Post never received it (NotSent), or the operation
-     * only reads from Post and its outcome is Unknown. False after Rejected,
-     * because Post refused the request and needs a corrected one.
+     * Whether the same request can be resent as it is without being carried
+     * out twice: NotSent, or Unknown on a read-only operation. False after
+     * Rejected: correct the request first.
      */
     public function isSafeToResend(): bool
     {
@@ -169,22 +167,23 @@ final class PlcRequestException extends RuntimeException
     }
 
     /**
-     * Whether Post may have carried out a request that changes state there:
-     * a shipment, a pickup order, an end-of-day closing, a cancellation. Look
-     * it up in PLC before sending it again.
+     * Whether PLC may have carried out a request that changes state there,
+     * such as a shipment, a pickup order, an end-of-day closing or a
+     * cancellation: Unknown on an operation that is not read-only. Look it up
+     * in PLC before resending.
      */
     public function mayHaveChangedState(): bool
     {
         return $this->outcome === PlcCallOutcome::Unknown && ! $this->method->isReadOnly();
     }
 
-    /** Whether the call creates shipments and Post may have carried it out; implies mayHaveChangedState(). */
+    /** mayHaveChangedState() for an operation that creates shipments. */
     public function mayHaveCreatedShipment(): bool
     {
         return $this->method->createsShipment() && $this->outcome === PlcCallOutcome::Unknown;
     }
 
-    /** A non-empty scalar of the answer's top level, as a string; null when it is missing or cannot be read. */
+    /** A non-empty scalar at the top of the response, as a string; null when it is missing or cannot be read. */
     private static function responseValue(PlcResponse $response, string $key): ?string
     {
         try {

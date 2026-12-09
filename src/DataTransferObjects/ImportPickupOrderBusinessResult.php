@@ -6,7 +6,7 @@ namespace AlexanderPoellmann\LaravelPostPlc\DataTransferObjects;
 
 use Spatie\LaravelData\Data;
 
-/** Post's answer to ImportPickupOrderBusiness (ImportPickupOrderBusinessResponse). */
+/** The response to ImportPickupOrderBusiness (ImportPickupOrderBusinessResponse). */
 class ImportPickupOrderBusinessResult extends Data
 {
     public function __construct(

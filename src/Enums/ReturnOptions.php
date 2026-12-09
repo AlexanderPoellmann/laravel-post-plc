@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace AlexanderPoellmann\LaravelPostPlc\Enums;
 
 /**
- * Post's return options ("Rücksendeoption"), sent as ReturnOptionID.
+ * The return options ("Rücksendeoption"), sent as ReturnOptionID.
  *
- * Option 4 "Umleiten zu Adresse" is still in Post's list, but Post's
- * changelog 1.7 removed it, so it has no case.
+ * Option 4 "Umleiten zu Adresse" is still in the PLC mapping file, but the
+ * PLC changelog 1.7 removed it, so it has no case.
  */
 enum ReturnOptions: int
 {

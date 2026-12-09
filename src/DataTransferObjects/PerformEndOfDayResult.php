@@ -6,7 +6,7 @@ namespace AlexanderPoellmann\LaravelPostPlc\DataTransferObjects;
 
 use Spatie\LaravelData\Data;
 
-/** Post's answer to PerformEndOfDay (PerformEndOfDayResponse). */
+/** The response to PerformEndOfDay (PerformEndOfDayResponse). */
 class PerformEndOfDayResult extends Data
 {
     public function __construct(

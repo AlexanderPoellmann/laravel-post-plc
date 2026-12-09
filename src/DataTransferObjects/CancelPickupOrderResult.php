@@ -6,7 +6,7 @@ namespace AlexanderPoellmann\LaravelPostPlc\DataTransferObjects;
 
 use Spatie\LaravelData\Data;
 
-/** Post's answer to CancelPickupOrder (CancelPickupOrderResponse): only errorCode and errorMessage. */
+/** The response to CancelPickupOrder (CancelPickupOrderResponse): only errorCode and errorMessage. */
 class CancelPickupOrderResult extends Data
 {
     public function __construct(

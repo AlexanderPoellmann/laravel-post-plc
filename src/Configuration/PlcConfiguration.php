@@ -12,16 +12,16 @@ final readonly class PlcConfiguration
 
     public const string SANDBOX_ENDPOINT = 'https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure';
 
-    /** Post's CustomerProduct ("Kunden System Information") allows at most 15 characters. */
+    /** CustomerProduct ("Kunden System Information") allows at most 15 characters. */
     public const int IDENTIFIER_MAX_LENGTH = 15;
 
     /** The credentials a profile must define itself. */
     public const array CREDENTIAL_KEYS = ['client_id', 'org_unit_id', 'org_unit_guid'];
 
-    /** The largest xs:int, the type of ClientID and OrgUnitID in Post's schema. */
+    /** The largest xs:int, the type of ClientID and OrgUnitID in the PLC schema. */
     private const int MAX_ID = 2147483647;
 
-    /** The ser:guid pattern of Post's schema (ShippingService.xsd1.xsd). */
+    /** The ser:guid pattern of the PLC schema (ShippingService.xsd1.xsd). */
     private const string GUID_PATTERN = '/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/Di';
 
     /** Sent as CustomerProduct when set; null or blank sends no CustomerProduct. */
@@ -38,7 +38,7 @@ final readonly class PlcConfiguration
      * @param  string  $productionEndpoint  the production service address, sent as SoapClient's location
      * @param  string  $sandboxEndpoint  the sandbox service address, sent as SoapClient's location
      *
-     * @throws InvalidPlcConfiguration when a non-empty credential or the identifier has the wrong format, or an endpoint is empty, not an http(s) URL with a host, a WSDL or XSD address (…?wsdl), or a plain http URL on a host other than localhost, 127.0.0.1 or [::1]
+     * @throws InvalidPlcConfiguration when a non-empty credential or the identifier has the wrong format, or an endpoint is not a valid service address (see assertServiceAddress())
      */
     public function __construct(
         ?string $identifier,
@@ -68,7 +68,7 @@ final readonly class PlcConfiguration
      * they are never inherited. sandbox, endpoints and identifier fall back to
      * the top-level values when the profile leaves them unset or blank.
      *
-     * @throws InvalidPlcConfiguration when the profile name contains a dot, the profile does not exist or lacks a credential, or a value has the wrong format or type (an array or object where a string, number or boolean belongs, or a post-plc.default_profile that is not a string)
+     * @throws InvalidPlcConfiguration when the profile name contains a dot, the profile does not exist or lacks a credential, or a value has the wrong format or type
      */
     public static function fromConfig(?string $profile = null): self
     {
@@ -196,7 +196,7 @@ final readonly class PlcConfiguration
             ?? '';
     }
 
-    /** post-plc.endpoints.{$environment}; when it is unset or blank, Post's service address. */
+    /** post-plc.endpoints.{$environment}; when it is unset or blank, the PLC service address. */
     private static function topLevelEndpoint(string $environment, string $default): string
     {
         $key = "post-plc.endpoints.{$environment}";
@@ -206,7 +206,7 @@ final readonly class PlcConfiguration
 
     /**
      * The endpoint under $key; null when it is not set or blank, so that the
-     * next setting applies: the top-level endpoint for a profile, Post's
+     * next setting applies: the top-level endpoint for a profile, the PLC
      * service address for the top level. It is checked where it is read, so
      * that an error names the key that holds it.
      *
@@ -224,7 +224,7 @@ final readonly class PlcConfiguration
         return $endpoint;
     }
 
-    /** The key an endpoint of a directly constructed configuration is reported under. */
+    /** The key that messages name for an endpoint of a hand-built configuration. */
     private static function endpointKey(string $environment, ?string $profile): string
     {
         return $profile === null ? "post-plc.endpoints.{$environment}" : "post-plc.profiles.{$profile}.endpoints.{$environment}";
@@ -275,6 +275,11 @@ final readonly class PlcConfiguration
         }
     }
 
+    /**
+     * An endpoint must not be empty, must be an http(s) URL with a host, must
+     * not be a WSDL or XSD address (?wsdl, ?singleWsdl, ?xsd=), and must use
+     * https unless the host is localhost, 127.0.0.1 or [::1].
+     */
     private static function assertServiceAddress(string $environment, string $endpoint, string $key): void
     {
         $example = $environment === 'sandbox' ? self::SANDBOX_ENDPOINT : self::PRODUCTION_ENDPOINT;

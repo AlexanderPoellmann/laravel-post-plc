@@ -95,8 +95,8 @@ final class ConfigValue
     }
 
     /**
-     * Requests to Post carry credentials and personal data: an address must use
-     * https. Plain http is allowed only for a loopback host.
+     * Requests to PLC carry credentials and personal data, so an address must
+     * use https. Plain http is allowed only for a loopback host.
      *
      * @throws InvalidPlcConfiguration when the URL uses another scheme, or http on another host
      */

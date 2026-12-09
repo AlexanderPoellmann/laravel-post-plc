@@ -14,14 +14,14 @@ use PHPUnit\Framework\Assert;
 use Throwable;
 
 /**
- * A PlcTransport for application tests: it records every call and answers
- * with configured responses instead of contacting Post.
+ * A PlcTransport for application tests: it records every call and returns
+ * configured responses; nothing is sent to PLC.
  *
  * A response is what SoapClient would return, as an array or object, for
  * example ['ImportShipmentResult' => [...], 'pdfData' => '...']. Without one,
- * every call is answered with []. The shipping adapter and ReturnLabelService
- * treat an answer without a tracking code as a shipment that may exist, so a
- * faked shipment-creating call needs an answer with one.
+ * every call returns []. The shipping adapter and ReturnLabelService treat a
+ * response without a tracking code as a shipment that may exist, so a faked
+ * shipment-creating call needs a response with one.
  */
 final class FakePlcTransport implements PlcTransport
 {
@@ -38,7 +38,7 @@ final class FakePlcTransport implements PlcTransport
     }
 
     /**
-     * Answer every call with the same response.
+     * Return the same response for every call.
      *
      * @param  array<array-key, mixed>|object  $response
      */
@@ -50,9 +50,8 @@ final class FakePlcTransport implements PlcTransport
     }
 
     /**
-     * Answer the calls in order with these responses. An exception in the
-     * sequence is thrown instead. A call after the last response throws a
-     * LogicException.
+     * Return these responses in order. An exception in the sequence is thrown
+     * instead. A call after the last response throws a LogicException.
      *
      * @param  array<array-key, mixed>|object  ...$responses
      */

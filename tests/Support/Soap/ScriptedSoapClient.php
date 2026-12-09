@@ -8,7 +8,7 @@ use Closure;
 use SoapClient;
 
 /**
- * A SoapClient in non-WSDL mode that answers __soapCall() from a closure and
+ * A SoapClient in non-WSDL mode that serves __soapCall() from a closure and
  * records every call, for testing the transport without a WSDL or network.
  */
 final class ScriptedSoapClient extends SoapClient

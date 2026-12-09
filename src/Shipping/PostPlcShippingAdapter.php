@@ -35,7 +35,7 @@ use UnexpectedValueException;
 
 final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
 {
-    /** The NumberTypeID of Post's own parcel number, the barcode on Post's labels. */
+    /** The NumberTypeID of the parcel number, the barcode on Austrian Post's domestic labels. */
     private const int POST_PARCEL_NUMBER_TYPE = 213;
 
     private ?ProductCode $product;
@@ -104,8 +104,8 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
     }
 
     /**
-     * @throws PlcRequestException when Post rejects the shipment or the call fails; check $outcome or mayHaveCreatedShipment() before resending
-     * @throws PlcResponseException when Post created the shipment but its response cannot be read, or Post's answer carries no tracking code
+     * @throws PlcRequestException when PLC rejects the shipment or the call fails; check mayHaveCreatedShipment() before resending
+     * @throws PlcResponseException when PLC responded but the response cannot be read or carries no tracking code; the shipment exists or may exist
      */
     public function createShipment(Shipment $shipment): ShipmentResult
     {
@@ -113,8 +113,6 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
             throw new LogicException('Configure an Austrian Post product with forProduct() before creating a shipment.');
         }
 
-        // Post's answer carries no shipment number: the reference, sent as Number,
-        // is the only handle for cancelling or looking up the shipment later.
         $validation = $this->validator->validateReference($shipment->reference);
 
         $native = (new PostShipment($this->client->configuration()))
@@ -139,11 +137,10 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
         $result = $this->client->toData(ImportShipmentResult::class);
 
         if ($result->errorCode !== null && $result->errorCode !== '') {
-            // Rejected, or Unknown when the answer also carries tracking codes or documents.
             throw PlcRequestException::fromErrorResponse($response, $result->errorCode, $result->errorMessage);
         }
 
-        // From here on the shipment may exist at Post: nothing may lose the response.
+        // Past this point the shipment may exist: keep the response.
         return PlcResponseException::guard($response, function () use ($response, $result): ShipmentResult {
             $trackingNumbers = $this->trackingNumbers($result);
 
@@ -199,8 +196,8 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
     }
 
     /**
-     * One tracking number per parcel that has at least one code. Its value is
-     * Post's own parcel number (NumberTypeID 213); every other non-empty code
+     * One tracking number per parcel that has at least one tracking code. Its
+     * value is the parcel number (NumberTypeID 213); every other non-empty code
      * of the parcel becomes an alias, in response order. Without a 213 code,
      * the first non-empty code is the value.
      *

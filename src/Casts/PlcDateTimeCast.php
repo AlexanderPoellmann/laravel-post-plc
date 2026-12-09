@@ -13,7 +13,7 @@ use Spatie\LaravelData\Support\Creation\CreationContext;
 use Spatie\LaravelData\Support\DataProperty;
 
 /**
- * Normalises valid dates to the PLC wire format. Invalid strings are kept unchanged,
+ * Normalizes valid dates to the PLC wire format. Invalid strings are kept unchanged,
  * so that the validators can report them.
  */
 final class PlcDateTimeCast implements Cast

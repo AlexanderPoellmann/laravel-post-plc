@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace AlexanderPoellmann\LaravelPostPlc\Enums;
 
 /**
- * Post's additional services ("Zusatzleistungen"), named after Post's current
- * PLC mapping file. A code Post adds later can be sent through FeatureCode.
+ * The additional services ("Zusatzleistungen"), named after the current PLC
+ * mapping file. A code that is not listed here can be sent through FeatureCode.
  */
 enum Features: string
 {
@@ -20,9 +20,9 @@ enum Features: string
     case TwentyFourHourService = '007';
 
     /**
-     * Rückschein (in PLC's answers "Rückschein/Übernahmeschein").
+     * Rückschein (in PLC responses "Rückschein/Übernahmeschein").
      *
-     * Post's changelog 1.7 calls it discontinued as of 01.10.2021, but the
+     * The PLC changelog 1.7 marks it discontinued as of 2021-10-01, but the
      * current mapping file still lists it, and GetAllowedServicesForCountry
      * still offers it (in the sandbox for products 01, 10, 31 and 70).
      */
@@ -58,10 +58,10 @@ enum Features: string
     /** Wunsch-Postfiliale: Value1 branch key. */
     case PreferredPickupBranch = '052';
 
-    /** Wunsch-Abholstation (in PLC's answers "Wunsch-Poststation"): Value1 branch key. */
+    /** Wunsch-Abholstation (in PLC responses "Wunsch-Poststation"): Value1 branch key. */
     case PreferredPickupStation = '053';
 
-    /** Absender-Info: Value1 e-mail address or phone number. */
+    /** Absender-Info: Value1 email address or phone number. */
     case SenderNotification = '054';
 
     /** Keine Teillieferung. */
@@ -155,15 +155,15 @@ enum Features: string
     case IndividualImportDeclaration = '200';
 
     /**
-     * PostPay: Value1 amount (decimal), Value2 currency (ISO code, e.g. EUR),
-     * Value3 merchant name, Value4 order number, Value5 order date (e.g. 2025-01-31).
+     * PostPay: Value1 amount (decimal), Value2 currency (ISO code, such as EUR),
+     * Value3 merchant name, Value4 order number, Value5 order date (such as 2025-01-31).
      */
     case PostPay = '201';
 
     /** Eco. */
     case Eco = '202';
 
-    /** Direkt Zustellung: Value1 locker ID (from Post's Site API). */
+    /** Direkt Zustellung: Value1 locker ID (from the Austrian Post Site API). */
     case DirectDelivery = '204';
 
     /** Sonntagszustellung. */
@@ -175,6 +175,6 @@ enum Features: string
     /** Verzollung PDDP im DL. */
     case CustomsClearancePddp = '207';
 
-    /** Umleitungssperre Poststation (in PLC's answers "Sperre Poststation"). */
+    /** Umleitungssperre Poststation (in PLC responses "Sperre Poststation"). */
     case PickupStationRedirectionBlock = '209';
 }

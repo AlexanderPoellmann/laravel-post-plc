@@ -10,7 +10,7 @@ use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\DataCollection;
 
-/** Post's answer to GetAvailableTimeWindowsForPickupOrder (GetAvailableTimeWindowsForPickupOrderResponse). */
+/** The response to GetAvailableTimeWindowsForPickupOrder (GetAvailableTimeWindowsForPickupOrderResponse). */
 class GetAvailableTimeWindowsForPickupOrderResult extends Data
 {
     /** @param  DataCollection<int, PickupDateTimeWindowRow>|null  $GetAvailableTimeWindowsForPickupOrderResult */

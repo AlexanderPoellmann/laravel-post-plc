@@ -66,7 +66,7 @@ class ShipmentRow extends Data
     ) {}
 
     /**
-     * Accept rows stored with the misspelled `OrgUnitGUID` key written by 2.0; `OrgUnitGuid` wins if both are present.
+     * Accept stored rows with the misspelled `OrgUnitGUID` key; `OrgUnitGuid` wins if both are present.
      *
      * @param  array<array-key, mixed>  $properties
      * @return array<array-key, mixed>

@@ -11,7 +11,7 @@ use LogicException;
 
 /**
  * The package's PlcSoapClient on the bundled PLC WSDL that records every
- * request and answers from a queue instead of the network. An empty queue throws.
+ * request and responds from a queue instead of the network. An empty queue throws.
  */
 final class CapturingSoapClient extends PlcSoapClient
 {
@@ -94,7 +94,7 @@ final class CapturingSoapClient extends PlcSoapClient
         return $this->respondWith(self::envelope($body));
     }
 
-    /** Answer the next request with an empty `<Operation>Response`. */
+    /** Respond to the next request with an empty `<Operation>Response`. */
     public function respondWithEmptyResponse(string $operation): self
     {
         return $this->respondWithBody(sprintf('<%sResponse xmlns="http://post.ondot.at"/>', $operation));

@@ -103,8 +103,8 @@ it('hydrates tracking codes from the ColloCodeRow items of a PLC-shaped response
         }
     }
 })->with([
-    // The shapes of Post's sandbox answers (tests/Fixtures/plc/sandbox): OUCarrierThirdPartyID is nil,
-    // and a parcel to DE carries the partner's 122201 code before Post's 213 code.
+    // The shapes of the sandbox responses (tests/Fixtures/plc/sandbox): OUCarrierThirdPartyID is nil,
+    // and a parcel to DE carries the partner's 122201 code before the 213 code.
     '1 parcel with 1 code' => [[
         [['1000000000000010110300', 213, null]],
     ]],

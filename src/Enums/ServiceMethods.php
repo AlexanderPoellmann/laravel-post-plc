@@ -22,8 +22,9 @@ enum ServiceMethods: string
     case CompleteGroupageShipment = 'CompleteGroupageShipment';
 
     /**
-     * Whether a successful call creates a shipment at Post, so that a failure
-     * to read the response must not lead to a retry.
+     * Whether a successful call creates a shipment, so that a response the
+     * package cannot read throws PlcResponseException instead of inviting a
+     * resend.
      */
     public function createsShipment(): bool
     {

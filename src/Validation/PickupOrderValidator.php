@@ -26,7 +26,7 @@ final class PickupOrderValidator
             $result->add('10089', 'PickupDateTimeWindow.Date', 'PickupDateTimeWindow.Date must be a date in the format Y-m-d\\TH:i:s, for example 2025-01-31T00:00:00.');
         }
 
-        // PickupDateTimeWindowRow is shared with Post's answers, where both may be nil; a request needs them.
+        // PickupDateTimeWindowRow is also used for responses, where both may be nil; a request needs them.
         foreach (['TimeFrom' => $order->PickupDateTimeWindow->TimeFrom, 'TimeTo' => $order->PickupDateTimeWindow->TimeTo] as $field => $value) {
             if ($value === null || trim($value) === '') {
                 $result->add('10089', 'PickupDateTimeWindow.'.$field, sprintf('PickupDateTimeWindow.%s is required.', $field));

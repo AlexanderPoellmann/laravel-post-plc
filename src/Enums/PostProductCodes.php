@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace AlexanderPoellmann\LaravelPostPlc\Enums;
 
 /**
- * Post's products, named after Post's current PLC mapping file. A code Post
- * adds later can be sent through ProductCode.
+ * The products, named after the current PLC mapping file. A code that is not
+ * listed here can be sent through ProductCode.
  */
 enum PostProductCodes: int
 {
@@ -34,7 +34,7 @@ enum PostProductCodes: int
     /** Next Day. */
     case NextDay = 65;
 
-    /** Paket Plus Int. Outbound (Paket International); in PLC's answers "Paket Plus International". */
+    /** Paket Plus Int. Outbound (Paket International); in PLC responses "Paket Plus International". */
     case PaketPlusIntOutbound = 70;
 
     /** Paket Österreich (Paket Standard). */
@@ -44,11 +44,11 @@ enum PostProductCodes: int
      * Paket Kompakt.
      *
      * Offered by PLC (GetAllowedServicesForCountry, AT), but not yet listed
-     * in Post's mapping file.
+     * in the PLC mapping file.
      */
     case PaketKompakt = 17;
 
-    /** Paket Premium Int. Outbound B2B (Paket Premium International); in PLC's answers "Premium Int. Outbound B2B". */
+    /** Paket Premium Int. Outbound B2B (Paket Premium International); in PLC responses "Premium Int. Outbound B2B". */
     case PaketPremiumInternational = 45;
 
     /** Paket Premium Österreich B2B (Paket Premium). */
@@ -81,19 +81,19 @@ enum PostProductCodes: int
     /** Zeitfensterzustellung. */
     case Zeitfensterzustellung = 15;
 
-    /** Legacy product not listed in Post's mapping file; kept for existing customer contracts. */
+    /** Legacy product not listed in the PLC mapping file; kept for existing customer contracts. */
     case PremiumLight = 14;
 
     /**
-     * Legacy product "Kleinpaket", not listed in Post's mapping file; kept for
-     * existing customer contracts. Post's current "Kleinpaket" is Kleinpaket2000 (96).
+     * Legacy product "Kleinpaket", not listed in the PLC mapping file; kept for
+     * existing customer contracts. The current "Kleinpaket" is Kleinpaket2000 (96).
      */
     case KleinpaketLegacy = 12;
 
-    /** Legacy product not listed in Post's mapping file; kept for existing customer contracts. */
+    /** Legacy product not listed in the PLC mapping file; kept for existing customer contracts. */
     case PaeckchenMMitSendungsverfolgung = 78;
 
-    /** Legacy product not listed in Post's mapping file; kept for existing customer contracts. */
+    /** Legacy product not listed in the PLC mapping file; kept for existing customer contracts. */
     case PaketLightIntNonBoxableOutbound = 69;
 
     public function apiValue(): string

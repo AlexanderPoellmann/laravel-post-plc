@@ -10,7 +10,7 @@ use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\DataCollection;
 
-/** Post's answer to CancelShipments (CancelShipmentsResponse): one result per CancelShipmentRow sent. */
+/** The response to CancelShipments (CancelShipmentsResponse): one result per CancelShipmentRow sent. */
 class CancelShipmentsResult extends Data
 {
     /** @param  DataCollection<int, CancelShipmentResult>|null  $CancelShipmentsResult */

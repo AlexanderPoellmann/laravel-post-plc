@@ -1,8 +1,7 @@
 name: live-drift
 
-# Compares the bundled WSDL and XSDs with the ones Post serves. GitHub
-# notifies a failed scheduled run only to the user who last changed this
-# workflow's schedule (the cron line), not to the repository owner.
+# Compares the bundled WSDL and XSDs with the ones PLC serves. GitHub emails a
+# failed run only to the user who last changed the cron line below.
 on:
   schedule:
     # Mondays at 04:17 UTC.
@@ -15,7 +14,7 @@ concurrency:
 
 jobs:
   live:
-    name: Bundled WSDL matches Post's
+    name: Bundled WSDL matches PLC's
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -35,5 +34,5 @@ jobs:
       - name: Install composer dependencies
         uses: ramsey/composer-install@v4
 
-      - name: Compare with Post's WSDL
+      - name: Compare with the PLC WSDL
         run: vendor/bin/pest --group=live

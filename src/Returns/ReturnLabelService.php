@@ -51,9 +51,12 @@ final readonly class ReturnLabelService
     }
 
     /**
-     * @throws ShipmentValidationException before contacting Post
-     * @throws PlcRequestException when Post rejects the shipment or the call fails; check $outcome or mayHaveCreatedShipment() before resending
-     * @throws PlcResponseException when Post created the shipment but its response cannot be read, or Post's answer carries no tracking code
+     * Validate and send a return shipment, and return the response with its label.
+     *
+     * @throws InvalidArgumentException when the product is known and is not a return product
+     * @throws ShipmentValidationException before anything is sent
+     * @throws PlcRequestException when PLC rejects the shipment or the call fails; check mayHaveCreatedShipment() before resending
+     * @throws PlcResponseException when PLC responded but the response cannot be read or carries no tracking code; the shipment exists or may exist
      */
     public function createLabel(ShipmentRow $shipment, ?AllowedServices $allowedServices = null): ImportShipmentResult
     {
@@ -67,9 +70,11 @@ final readonly class ReturnLabelService
     }
 
     /**
-     * @throws ShipmentValidationException before contacting Post
-     * @throws PlcRequestException when Post rejects the shipment or the call fails; check $outcome or mayHaveCreatedShipment() before resending
-     * @throws PlcResponseException when Post created the shipment but its response cannot be read, or Post's answer carries no tracking code
+     * Like createLabel(), with a QR code and a Code 128 barcode instead of a printable label.
+     *
+     * @throws InvalidArgumentException when the product is known and is neither Retourpaket nor sent with Business Paketmarke
+     *
+     * @see self::createLabel() for the other exceptions
      */
     public function createQr(ShipmentRow $shipment, ?AllowedServices $allowedServices = null): ImportShipmentAndGenerateBarcodeResult
     {
@@ -104,7 +109,6 @@ final readonly class ReturnLabelService
     private function assertAccepted(PlcResponse $response, ?string $errorCode, ?string $errorMessage, ?DataCollection $colloRows): void
     {
         if ($errorCode !== null && $errorCode !== '') {
-            // Rejected, or Unknown when the answer also carries tracking codes or documents.
             throw PlcRequestException::fromErrorResponse($response, $errorCode, $errorMessage);
         }
 

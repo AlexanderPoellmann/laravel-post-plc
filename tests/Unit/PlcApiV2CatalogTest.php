@@ -38,7 +38,7 @@ function catalogOf(string $enum): array
 }
 
 it('has a case for every product in the PLC mapping file, plus Paket Kompakt and the legacy products', function (): void {
-    // Code => case, in the order of Post's product sheet.
+    // Code => case, in the order of the product sheet of the PLC mapping file.
     $file = [
         '89' => 'BusinessMailInternational',
         '90' => 'BusinessMailInternationalSelect',
@@ -107,7 +107,7 @@ it('has no case for the removed product 66 and sends it as a raw code', function
 });
 
 it('has a case for every additional service in the PLC mapping file', function (): void {
-    // Code => case, in the order of Post's service sheet; 047 is listed there but discontinued.
+    // Code => case, in the order of the service sheet of the PLC mapping file; 047 is listed there but discontinued.
     $file = [
         '004' => 'Fragile',
         '006' => 'CashOnDelivery',
@@ -200,7 +200,7 @@ it('has a case for every entry of the PLC lists', function (string $enum, array 
         'ParcelRegistrationCard' => 'ParcelRegistrationCard',
         'CustomsDeclaration' => 'CustomsDeclaration',
     ]],
-    // Option 4 "Umleiten zu Adresse" is listed, but removed by Post's changelog 1.7.
+    // Option 4 "Umleiten zu Adresse" is listed, but the PLC changelog 1.7 removed it.
     'return options' => [ReturnOptions::class, ['1' => 'Instant', '2' => 'AfterDays', '3' => 'Obsolete']],
     'return routes' => [ReturnPaths::class, ['1' => 'LandSea', '2' => 'Air']],
     'units' => [Units::class, [

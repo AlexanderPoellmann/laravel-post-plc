@@ -8,9 +8,9 @@ use SoapClient;
 use SoapFault;
 
 /**
- * A SoapClient that records how far the current call got and keeps Post's
- * raw answer, so that a fault can be told apart: raised before sending, by
- * the HTTP layer, or while decoding an answer Post did send.
+ * A SoapClient that records how far the current call got and keeps the raw
+ * response, so that SoapPlcTransport can tell whether a fault was raised
+ * before sending, by the HTTP layer, or while decoding a response.
  *
  * Override send() to change how a request travels; __doRequest() keeps the
  * bookkeeping.
@@ -21,7 +21,7 @@ class PlcSoapClient extends SoapClient
 
     private ?string $rawResponse = null;
 
-    /** Start a new call: nothing has been sent and no answer is known. */
+    /** Start a new call: nothing has been sent and no response is known. */
     public function beginCall(): void
     {
         $this->stage = SoapCallStage::NotSent;
@@ -33,16 +33,16 @@ class PlcSoapClient extends SoapClient
         return $this->stage;
     }
 
-    /** Post's answer to the current call, as received, or null when none was received. */
+    /** The raw response to the current call, or null when none was received. */
     public function rawResponse(): ?string
     {
         return $this->rawResponse;
     }
 
     /**
-     * A decoded answer belongs to the caller: the raw copy, which can hold
-     * labels and personal data, is cleared. A call that faulted or decoded to
-     * null keeps it until the next call, as the evidence of what Post answered.
+     * After a successful decode, the raw response, which can hold labels and
+     * personal data, is dropped. After a fault or a null result, it is kept
+     * until the next call, because it is the only record of what PLC sent.
      *
      * @param  array<mixed>  $args
      * @param  array<string, mixed>|null  $options
@@ -85,7 +85,7 @@ class PlcSoapClient extends SoapClient
         return $response;
     }
 
-    /** Send the request and return the answer, or null when there is none. */
+    /** Send the request and return the raw response, or null when there is none. */
     protected function send(
         string $request,
         string $location,

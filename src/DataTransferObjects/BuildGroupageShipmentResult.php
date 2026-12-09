@@ -6,7 +6,7 @@ namespace AlexanderPoellmann\LaravelPostPlc\DataTransferObjects;
 
 use Spatie\LaravelData\Data;
 
-/** Post's answer to BuildGroupageShipment (BuildGroupageShipmentResponse): only errorCode and errorMessage. */
+/** The response to BuildGroupageShipment (BuildGroupageShipmentResponse): only errorCode and errorMessage. */
 class BuildGroupageShipmentResult extends Data
 {
     public function __construct(

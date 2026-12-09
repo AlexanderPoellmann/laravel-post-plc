@@ -6,7 +6,7 @@ namespace AlexanderPoellmann\LaravelPostPlc\DataTransferObjects;
 
 use Spatie\LaravelData\Data;
 
-/** Post's answer to ImportAddress (ImportAddressResponse): only errorCode and errorMessage. */
+/** The response to ImportAddress (ImportAddressResponse): only errorCode and errorMessage. */
 class ImportAddressResult extends Data
 {
     public function __construct(

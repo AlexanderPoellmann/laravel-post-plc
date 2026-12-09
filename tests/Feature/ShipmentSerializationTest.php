@@ -101,7 +101,7 @@ it('sends the return option as ReturnOptionID and the return route as ReturnMode
 ]);
 
 it('sends the return fields of the sandbox request "auf dem Luftweg" and "Sofort zurück zum Absender"', function (): void {
-    // Post's GUI showed sandbox request 07 (ReturnModeID 2, ReturnOptionID 1, ReturnDays 5)
+    // The PLC web interface showed sandbox request 07 (ReturnModeID 2, ReturnOptionID 1, ReturnDays 5)
     // with the route "auf dem Luftweg" and the option "Sofort zurück zum Absender".
     config()->set('post-plc.identifier', 'PLC-Sandbox');
     $client = PlcSoapFake::install()->respondWithEmptyResponse('ImportShipment');

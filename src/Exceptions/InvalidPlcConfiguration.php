@@ -6,6 +6,12 @@ namespace AlexanderPoellmann\LaravelPostPlc\Exceptions;
 
 use InvalidArgumentException;
 
+/**
+ * The PLC configuration is incomplete or invalid. A message names the
+ * configuration key and, for a profile, the profile, but never the value of a
+ * credential or an endpoint: a credential is secret, and an address can carry
+ * credentials in its user information.
+ */
 final class InvalidPlcConfiguration extends InvalidArgumentException
 {
     public static function missingCredentials(): self
@@ -28,10 +34,6 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
         ));
     }
 
-    /**
-     * The message names the key and the type it found, never the value: the
-     * value may be a credential.
-     */
     public static function invalidType(string $key, string $expected, string $type): self
     {
         return new self(sprintf(
@@ -42,10 +44,6 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
         ));
     }
 
-    /**
-     * The message names the key and the kind it expects, never the value: the
-     * value may be a credential.
-     */
     public static function unreadableValue(string $key, string $expected, ?string $hint = null): self
     {
         return new self(rtrim(sprintf(
@@ -56,10 +54,6 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
         )));
     }
 
-    /**
-     * The message names the key, never the value: an address can carry
-     * credentials in its user information.
-     */
     public static function insecureUrl(string $key): self
     {
         return new self(sprintf(
@@ -78,10 +72,6 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
         ));
     }
 
-    /**
-     * The message names the key and the profile, never the value: the
-     * value may be a credential.
-     */
     public static function invalidNumericId(string $key, ?string $profile): self
     {
         return new self(sprintf(
@@ -91,10 +81,6 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
         ));
     }
 
-    /**
-     * The message names the key and the profile, never the value: the
-     * value is a credential.
-     */
     public static function invalidOrgUnitGuid(?string $profile): self
     {
         return new self(sprintf(
@@ -112,10 +98,6 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
         ));
     }
 
-    /**
-     * The message names the key, never the value: an address can carry
-     * credentials in its user information.
-     */
     public static function wsdlEndpoint(string $key, string $example): self
     {
         return new self(sprintf(
@@ -126,10 +108,6 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
         ));
     }
 
-    /**
-     * The message names the key, never the value: an address can carry
-     * credentials in its user information.
-     */
     public static function invalidEndpoint(string $key, string $example): self
     {
         return new self(sprintf(

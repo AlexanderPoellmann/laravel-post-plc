@@ -25,7 +25,7 @@ class FeatureRow extends Data
         public readonly ?string $Value3 = null,
         public readonly ?string $Value4 = null,
         public readonly ?string $Name = null,
-        /** AdditionalInformationRow.Value5; for PostPay (201) the order date, e.g. 2025-01-31. */
+        /** AdditionalInformationRow.Value5; for PostPay (201) the order date, such as 2025-01-31. */
         public readonly ?string $Value5 = null,
     ) {}
 
@@ -70,7 +70,7 @@ class FeatureRow extends Data
     }
 
     /**
-     * @param  int|float|string  $amount  a float is rounded to cents and sent with two fraction digits and a dot (199.99 as "199.99", 10.0 as "10.00"); an int or a decimal string is sent as written
+     * @see self::cashOnDelivery() for how $amount is sent
      *
      * @throws InvalidArgumentException when $amount is NAN or INF
      */
@@ -80,7 +80,7 @@ class FeatureRow extends Data
     }
 
     /**
-     * @param  int|float|string  $amount  a float is rounded to cents and sent with two fraction digits and a dot (199.99 as "199.99", 10.0 as "10.00"); an int or a decimal string is sent as written
+     * @see self::cashOnDelivery() for how $amount is sent
      *
      * @throws InvalidArgumentException when $amount is NAN or INF
      */
@@ -105,7 +105,7 @@ class FeatureRow extends Data
     }
 
     /**
-     * @param  int|float|string  $amount  a float is rounded to cents and sent with two fraction digits and a dot (199.99 as "199.99", 10.0 as "10.00"); an int or a decimal string is sent as written
+     * @see self::cashOnDelivery() for how $amount is sent
      *
      * @throws InvalidArgumentException when $amount is NAN or INF
      */
@@ -219,11 +219,7 @@ class FeatureRow extends Data
         return self::make(Features::LateDelivery);
     }
 
-    /**
-     * Rückschein (009). Post's changelog 1.7 calls it discontinued as of
-     * 01.10.2021, but the current mapping file and GetAllowedServicesForCountry
-     * still offer it.
-     */
+    /** @see Features::ReturnReceipt */
     public static function returnReceipt(): static
     {
         return self::make(Features::ReturnReceipt);
@@ -276,8 +272,8 @@ class FeatureRow extends Data
 
     /**
      * A float amount as a decimal with exactly two fraction digits, rounded to
-     * cents, so that PHP's float-to-string conversion never reaches Post
-     * (0.1 + 0.2 would be "0.30000000000000004"). An int or string is kept.
+     * cents. PHP's float-to-string conversion depends on the precision setting
+     * (0.1 + 0.2 can become "0.30000000000000004"). An int or string is kept.
      *
      * @throws InvalidArgumentException when $amount is NAN or INF
      */

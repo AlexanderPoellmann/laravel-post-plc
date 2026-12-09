@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace AlexanderPoellmann\LaravelPostPlc\Enums;
 
 /**
- * Post's return routes ("Rücksendeweg"), sent as ReturnModeID.
+ * The return routes ("Rücksendeweg"), sent as ReturnModeID.
  */
 enum ReturnPaths: int
 {

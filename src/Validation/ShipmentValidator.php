@@ -87,9 +87,10 @@ final readonly class ShipmentValidator
 
     /**
      * The shared shipment reference that PostPlcShippingAdapter sends as Number
-     * and OUShipperReference1. Post's answer carries no shipment number, so the
-     * reference is the only way to cancel or look up the shipment later: it is
-     * required, and limited to the 50 characters of Number.
+     * and OUShipperReference1. The ImportShipment response carries no shipment
+     * number, so the reference is the only way to cancel or look up the
+     * shipment later: it is required, and limited to the 50 characters of
+     * Number.
      */
     public function validateReference(?string $reference): ValidationResult
     {
@@ -163,7 +164,7 @@ final readonly class ShipmentValidator
                     foreach ($collo->ColloCodeList as $codeIndex => $code) {
                         $codePath = sprintf('ColloList.%s.ColloCodeList.%s.Code', $colloIndex, $codeIndex);
 
-                        // ColloCodeRow is shared with Post's answers, where Code may be nil; a request needs it.
+                        // ColloCodeRow is also used for responses, where Code may be nil; a request needs it.
                         if (! $this->hasValue($code->Code)) {
                             $result->add('10008', $codePath, 'A tracking code in ColloCodeList requires a Code.');
                         } elseif (mb_strlen((string) $code->Code) > self::COLLO_CODE_MAX_LENGTH) {
@@ -176,7 +177,7 @@ final readonly class ShipmentValidator
                     foreach ($collo->ColloArticleList as $articleIndex => $article) {
                         $base = sprintf('ColloList.%s.ColloArticleList.%s', $colloIndex, $articleIndex);
 
-                        // The schema allows both to be nil in Post's answers, but a request needs them.
+                        // The schema allows both to be nil in responses, but a request needs them.
                         if ($article->ArticleName === null) {
                             $result->add('article.required', $base.'.ArticleName', 'ArticleName is required.');
                         } elseif (mb_strlen($article->ArticleName) > self::ARTICLE_NAME_MAX_LENGTH) {
@@ -555,9 +556,9 @@ final readonly class ShipmentValidator
 
     /**
      * Report a missing, non-decimal or non-positive amount; returns whether the amount is valid.
-     * Value1 is an xs:string in Post's schema: the format required here is the package's choice
-     * of a decimal number as Post parses it. The amount is sent as written, so it must be one as
-     * it stands: an optional sign, digits and an optional fraction after a dot, no exponent, no spaces.
+     * Value1 is an xs:string in the PLC schema and is sent as written. The package accepts a
+     * plain decimal: an optional sign, digits and an optional fraction after a dot, without an
+     * exponent or spaces.
      */
     private function requirePositiveAmount(?string $value, string $path, ValidationResult $result, string $code = 'feature.amount_required'): bool
     {
@@ -571,7 +572,7 @@ final readonly class ShipmentValidator
     }
 
     /**
-     * Post states these limits in EUR, so only an amount in EUR is compared with them, and
+     * The PLC mapping file states these limits in EUR, so only an amount in EUR is compared with them, and
      * only an amount in EUR is held to cents: at most two fraction digits.
      */
     private function checkEuroAmount(FeatureRow $feature, float $max, string $code, string $path, string $subject, ValidationResult $result): void

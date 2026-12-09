@@ -10,7 +10,7 @@ use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\DataCollection;
 
-/** Post's answer to GetAllowedServicesForCountry (GetAllowedServicesForCountryResponse). */
+/** The response to GetAllowedServicesForCountry (GetAllowedServicesForCountryResponse). */
 class GetAllowedServicesForCountryResult extends Data
 {
     /** @param  DataCollection<int, CarrierServiceRow>|null  $GetAllowedServicesForCountryResult */

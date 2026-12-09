@@ -10,7 +10,7 @@ use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\DataCollection;
 
-/** Post's answer to PerformEndOfDaySelect (PerformEndOfDaySelectResponse). It has no errorCode: errors come as errorList. */
+/** The response to PerformEndOfDaySelect (PerformEndOfDaySelectResponse). It has no errorCode: errors come as errorList. */
 class PerformEndOfDaySelectResult extends Data
 {
     /** @param  DataCollection<int, ErrorRow>|null  $errorList */

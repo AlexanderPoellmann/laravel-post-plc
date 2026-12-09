@@ -22,7 +22,7 @@ use AlexanderPoellmann\Shipping\Data\Parcel;
 use AlexanderPoellmann\Shipping\Data\Shipment;
 
 /*
- * Requests and responses recorded in Post's PLC sandbox on 2026-12-09; see
+ * Requests and responses recorded in the PLC sandbox on 2026-12-09; see
  * tests/Fixtures/plc/sandbox/README.md.
  */
 
@@ -235,7 +235,7 @@ it('returns the sandbox shipments through the shipping adapter', function (strin
     '3' => ['03-ImportShipment-at-1-parcel', '10', 'AT', [1200], ['1000000000000010110300']],
     '4' => ['04-ImportShipment-at-2-parcels', '10', 'AT', [1200, 3400], ['1000000000000020110300', '1000000000000030110300']],
     '6' => ['06-ImportShipment-dates-t', '10', 'AT', [1200], ['1000000000000040110300']],
-    // Post's 213 code is the value; the partner's 122201 code, listed first, is an alias.
+    // The 213 code is the value; the partner's 122201 code, listed first, is an alias.
     '7' => ['07-ImportShipment-de-return-fields', '45', 'DE', [1200], ['1000000000000060802760'], [['010000000000000000510115']]],
     '9' => ['09-ImportShipment-return-label', '28', 'AT', [1200], ['1000000000000070710100']],
 ]);

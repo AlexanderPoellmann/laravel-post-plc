@@ -12,7 +12,7 @@ use SplObjectStorage;
 use Throwable;
 
 /**
- * Post's answer to one PLC operation, as SoapClient returned it.
+ * The response to one PLC operation, as SoapClient returned it.
  */
 final readonly class PlcResponse
 {
@@ -20,9 +20,9 @@ final readonly class PlcResponse
 
     /**
      * @param  string  $location  the service address the request was sent to
-     * @param  mixed  $result  what SoapClient returned, usually a stdClass tree; null when the answer could not be decoded
+     * @param  mixed  $result  what SoapClient returned, usually a stdClass tree; null when the response could not be decoded
      * @param  ?string  $requestXml  the SOAP request, when tracing is enabled
-     * @param  ?string  $responseXml  the SOAP response, when tracing is enabled, and always when the answer could not be decoded
+     * @param  ?string  $responseXml  the SOAP response, when tracing is enabled, and always when it could not be decoded
      */
     public function __construct(
         public ServiceMethods $method,
@@ -123,7 +123,7 @@ final readonly class PlcResponse
             return $codes;
         }
 
-        // A truncated answer does not parse: read the complete code lists it still contains.
+        // A truncated response does not parse: read the complete code lists it still contains.
         $codes = [];
         preg_match_all('#<(?:\w+:)?ColloCodeList\b.*?</(?:\w+:)?ColloCodeList>#s', $xml, $lists);
 

@@ -266,7 +266,7 @@ it('keeps the response when a created shipment cannot be hydrated', function ():
         ->and($exception->response->location)->toBe('https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure');
 });
 
-/** Send $method through the package's SOAP transport, answer with the fixture and hydrate the answer with toObject(). */
+/** Send $method through the package's SOAP transport, respond with the fixture and hydrate the response with toObject(). */
 function hydrateOperationFixture(ServiceMethods $method, string $path): Data
 {
     PlcSoapFake::install()->respondWithFixture($path);

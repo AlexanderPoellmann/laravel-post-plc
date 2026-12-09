@@ -10,18 +10,18 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Post answered a shipment-creating request, but its answer could not be
+ * PLC responded to a shipment-creating request, but the response could not be
  * decoded, was empty, or could not be turned into DTOs or labels. Recover the
- * label and tracking codes from $response; do not simply retry.
+ * label and tracking codes from $response; do not simply resend.
  *
- * - The answer was decoded and carries tracking codes ($response->result is
- *   set, $trackingCodes is not empty): Post accepted the request and the
- *   shipment exists. Retrying creates a duplicate.
- * - The answer carries no tracking code, or SoapClient could not decode it
- *   ($response->result is null, $response->responseXml holds the raw answer):
- *   the shipment may exist. Look it up in PLC before sending it again.
- * - The decoded answer carries an errorCode: the shipment may exist, and the
- *   label in pdfData may be Post's error label. Check the errorCode first.
+ * - The response was decoded and carries tracking codes and no errorCode:
+ *   PLC accepted the request and the shipment exists. Resending creates a
+ *   duplicate.
+ * - The response carries no tracking code, or SoapClient could not decode it
+ *   ($response->result is null, $response->responseXml holds the raw
+ *   response): the shipment may exist. Look it up in PLC before resending.
+ * - The decoded response carries an errorCode: the shipment may exist, and
+ *   pdfData may hold an error label. Check the errorCode first.
  */
 final class PlcResponseException extends RuntimeException
 {
@@ -32,8 +32,8 @@ final class PlcResponseException extends RuntimeException
     public readonly ServiceMethods $method;
 
     /**
-     * @param  PlcResponse  $response  Post's complete answer; $response->result (or, if it could not be decoded, $response->responseXml) holds the label data
-     * @param  list<string>  $trackingCodes  every tracking code found in the answer, best effort
+     * @param  PlcResponse  $response  the complete response; $response->result, or $response->responseXml when it could not be decoded, holds the label data
+     * @param  list<string>  $trackingCodes  every tracking code found in the response, best effort
      */
     public function __construct(
         public readonly PlcResponse $response,
@@ -61,7 +61,7 @@ final class PlcResponseException extends RuntimeException
                 },
             );
         } elseif ($trackingCodes === [] || $errorCode !== null) {
-            // Without a tracking code, or next to an errorCode, the answer does not prove the shipment exists.
+            // Without a tracking code, or next to an errorCode, the response does not prove that the shipment exists.
             $message = sprintf(
                 'PLC responded to %s, but the response could not be read%s. The shipment may exist: look it up in PLC before resending it. Tracking codes: %s. $exception->response->result holds the decoded response.',
                 $response->method->value,
@@ -87,8 +87,7 @@ final class PlcResponseException extends RuntimeException
 
     /**
      * A decoded response to a shipment-creating call without an errorCode and
-     * without a tracking code: it is not a created shipment, but it may stand
-     * for one.
+     * without a tracking code. The shipment may exist.
      */
     public static function withoutTrackingCode(PlcResponse $response): self
     {
@@ -129,7 +128,7 @@ final class PlcResponseException extends RuntimeException
         }
     }
 
-    /** The non-empty errorCode at the top of a decoded answer, or null. Never throws. */
+    /** The non-empty errorCode at the top of a decoded response, or null. Never throws. */
     private static function errorCode(mixed $result): ?string
     {
         $errorCode = match (true) {

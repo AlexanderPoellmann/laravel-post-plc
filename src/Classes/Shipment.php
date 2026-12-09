@@ -36,7 +36,7 @@ class Shipment extends PlcBase
         $this->add('OrgUnitID', $configuration->orgUnitId);
         $this->add('OrgUnitGuid', $configuration->orgUnitGuid);
 
-        // Optional in Post's schema: without an identifier, no CustomerProduct is sent.
+        // Optional in the PLC schema: without an identifier, no CustomerProduct is sent.
         if ($configuration->identifier !== null) {
             $this->add('CustomerProduct', $configuration->identifier);
         }
@@ -166,7 +166,7 @@ class Shipment extends PlcBase
     }
 
     /**
-     * What Post does with an undeliverable shipment (Rücksendeoption), sent as
+     * What Austrian Post does with an undeliverable shipment (Rücksendeoption), sent as
      * ReturnOptionID. The days are for ReturnOptions::AfterDays.
      */
     public function returnMode(ReturnOptions $option, ?int $days = null): self

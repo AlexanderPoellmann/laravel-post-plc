@@ -99,7 +99,7 @@ it('uses the selected endpoint and preserves false and zero in SOAP payloads', f
     'production' => [false, TEST_LOCATION],
 ]);
 
-/** An ImportShipment response whose second collo code has no NumberTypeID, so ColloCodeRow cannot be created. */
+/** An ImportShipment response whose second tracking code has no NumberTypeID, so ColloCodeRow cannot be created. */
 function brokenShipmentResponse(string $method = 'ImportShipment'): array
 {
     return [

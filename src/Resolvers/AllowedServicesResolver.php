@@ -22,7 +22,7 @@ final readonly class AllowedServicesResolver
     ) {}
 
     /**
-     * A resolver that asks Post with this profile's credentials, at its
+     * A resolver that asks PLC with this profile's credentials, at its
      * endpoint. Its cache entries are kept apart by the profile's cacheIdentity().
      */
     public function forProfile(string|PlcConfiguration $profile): self
@@ -96,8 +96,6 @@ final readonly class AllowedServicesResolver
     }
 
     /**
-     * Validates what the caller passed: a list documented as list<string> can hold anything at runtime.
-     *
      * @param  string|array<mixed>  $countries
      * @return list<string>
      *

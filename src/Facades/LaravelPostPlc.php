@@ -44,12 +44,12 @@ class LaravelPostPlc extends Facade
     protected static $cached = false;
 
     /**
-     * Replace the PLC transport with a fake that records every call, in the
-     * spirit of Http::fake(). $response is what every call returns (an array
-     * or object), or a callable that receives the method and payload.
+     * Replace the PLC transport with a fake that records every call, like
+     * Http::fake(). $response is what every call returns (an array or object),
+     * or a callable that receives the method and payload.
      *
-     * Clients the container built before resolve the transport for every
-     * call, so they use the fake as well. A transport passed explicitly to
+     * Clients resolved before fake() still use the fake: they resolve the
+     * transport for every call. A transport passed to
      * new LaravelPostPlc(transport: ...) is not replaced.
      *
      * @param  array<array-key, mixed>|object|callable|null  $response

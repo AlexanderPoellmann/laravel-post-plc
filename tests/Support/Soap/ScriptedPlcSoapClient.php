@@ -13,7 +13,7 @@ use SoapFault;
 /**
  * The package's PlcSoapClient on the bundled WSDL, with the default factory's
  * options, whose HTTP layer is a closure: it can throw a SoapFault as PHP's
- * HTTP layer reports one, return null, or return an answer. The response
+ * HTTP layer reports one, return null, or return a response body. The response
  * headers stand in for those PHP records when tracing.
  */
 final class ScriptedPlcSoapClient extends PlcSoapClient

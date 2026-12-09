@@ -109,9 +109,9 @@ class LaravelPostPlc
     /**
      * @param  Data|array<string, mixed>  $data
      *
-     * @throws InvalidPlcConfiguration when client_id, org_unit_id or org_unit_guid is empty; nothing is sent. Not checked under LaravelPostPlc::fake(), where nothing reaches Post
-     * @throws PlcRequestException when the call fails or Post answered an operation that creates no shipment with an empty body; its outcome says whether Post may have carried it out
-     * @throws PlcResponseException when Post answered a shipment-creating call, but the answer could not be decoded or was empty
+     * @throws InvalidPlcConfiguration when client_id, org_unit_id or org_unit_guid is empty, before anything is sent; not checked under LaravelPostPlc::fake()
+     * @throws PlcRequestException when the call fails; its outcome says whether PLC may have carried it out
+     * @throws PlcResponseException when PLC responded to a shipment-creating call, but the response could not be decoded or was empty
      */
     public function request(ServiceMethods $method, Data|array $data, bool $asRow = false): PlcResponse
     {
@@ -139,7 +139,7 @@ class LaravelPostPlc
      * @param  Data|array<string, mixed>  $data
      * @param  bool  $as_row  named as in 0.2.x for compatibility; request() calls it $asRow
      *
-     * @throws InvalidPlcConfiguration when client_id, org_unit_id or org_unit_guid is empty; not checked under LaravelPostPlc::fake()
+     * @see self::request()
      */
     public function call(ServiceMethods $method, Data|array $data, bool $as_row = false): void
     {
@@ -158,7 +158,7 @@ class LaravelPostPlc
     }
 
     /**
-     * The raw answer, normalised to arrays. It is not hydrated: if you hydrate
+     * The raw response, normalized to arrays. It is not hydrated: if you hydrate
      * it yourself, keep getResponse() until you are done, or use toObject().
      *
      * @return array<string, mixed>
@@ -196,10 +196,9 @@ class LaravelPostPlc
     }
 
     /**
-     * The answer hydrated into the operation's `…Result` DTO. Like toData(),
-     * this is a raw accessor: it does not throw on Post's `errorCode`. Check
-     * `errorCode` yourself, or pass the response to
-     * PlcRequestException::fromErrorResponse() for the package's classification.
+     * The response hydrated into the operation's `…Result` DTO. Like toData(),
+     * it does not throw on `errorCode`. Check `errorCode` yourself, or pass the
+     * response to PlcRequestException::fromErrorResponse().
      *
      * @throws PlcResponseException when the response of a shipment-creating call cannot be hydrated
      */

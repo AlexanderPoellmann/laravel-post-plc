@@ -18,6 +18,15 @@ use SoapClient;
 use SoapFault;
 use UnexpectedValueException;
 
+/**
+ * Calls PLC through a SoapClient from the SoapClientFactory and turns every
+ * failure into PlcRequestException or PlcResponseException. PlcCallOutcome
+ * lists which fault gives which outcome.
+ *
+ * Connections are kept alive. A long-running worker can reuse a connection
+ * that PLC has closed in the meantime; when the close races a request, the
+ * call fails with "Error Fetching http headers" and its outcome is Unknown.
+ */
 final class SoapPlcTransport implements PlcTransport
 {
     private const string SOAP_ENVELOPE_NAMESPACE = 'http://schemas.xmlsoap.org/soap/envelope/';
@@ -26,13 +35,13 @@ final class SoapPlcTransport implements PlcTransport
     private const string WCF_DISPATCHER_NAMESPACE = 'http://schemas.microsoft.com/net/2005/12/windowscommunicationfoundation/dispatcher';
 
     /**
-     * Dispatcher faults for a message that was never dispatched to the operation:
-     * it could not be deserialised, named no known action, or was not a valid message.
-     * InternalServiceFault (same namespace) is raised by the operation itself and is not listed.
+     * Dispatcher faults for a message that never reached the operation: it could
+     * not be deserialized, named no known action, or was not a valid message.
+     * InternalServiceFault (same namespace) comes from the operation itself.
      */
     private const array UNDISPATCHED_FAULTS = ['DeserializationFailed', 'ActionNotSupported', 'InvalidMessage'];
 
-    /** Messages of PHP's HTTP layer for requests that never reached Post completely. */
+    /** Messages of PHP's HTTP layer for requests that never reached PLC completely. */
     private const array NOT_SENT_MESSAGES = [
         'Unable to parse URL',
         'Unknown protocol',
@@ -50,7 +59,7 @@ final class SoapPlcTransport implements PlcTransport
 
     /**
      * @param  ?string  $wsdl  a local path or URL; null uses the WSDL bundled with the package
-     * @param  int  $timeout  seconds to wait for Post's response; 0 keeps PHP's default_socket_timeout
+     * @param  int  $timeout  seconds to wait for each read of the response; 0 keeps PHP's default_socket_timeout
      * @param  bool  $trace  whether responses and exceptions carry the request and response XML
      */
     public function __construct(
@@ -92,8 +101,8 @@ final class SoapPlcTransport implements PlcTransport
     }
 
     /**
-     * @throws PlcRequestException when the call fails or Post answered another operation with an empty body; its outcome says whether Post may have carried it out
-     * @throws PlcResponseException when Post answered a shipment-creating call, but SoapClient could not decode the answer or the answer was empty
+     * @throws PlcRequestException when the call fails, or PLC responded to an operation that creates no shipment with an empty body; its outcome says whether PLC may have carried it out
+     * @throws PlcResponseException when PLC responded to a shipment-creating call, but SoapClient could not decode the response or it was empty
      */
     public function call(string $location, ServiceMethods $method, array $payload): PlcResponse
     {
@@ -128,8 +137,8 @@ final class SoapPlcTransport implements PlcTransport
 
         $requestXml = $this->trace ? $client->__getLastRequest() : null;
 
-        // An empty answer decodes to null without a fault: it says nothing about what Post did.
-        // Every real answer, even an empty response element, decodes to an object.
+        // An empty body decodes to null without a fault. A PLC response, even an empty
+        // response element, decodes to an object, so null says nothing about what PLC did.
         if ($result === null) {
             $body = $client instanceof PlcSoapClient ? $client->rawResponse() : $client->__getLastResponse();
             $response = new PlcResponse($method, $location, null, $requestXml, $body);
@@ -217,16 +226,16 @@ final class SoapPlcTransport implements PlcTransport
             );
         }
 
-        // Post answered, but SoapClient could not decode the answer.
+        // PLC responded, but SoapClient could not decode the response.
         if ($method->createsShipment()) {
-            // The raw answer is the only copy of the label: keep it even without tracing.
+            // The raw response is the only copy of the label: keep it, also without tracing.
             return PlcResponseException::unreadable(new PlcResponse($method, $location, null, $requestXml, $body), $fault);
         }
 
         return PlcRequestException::fromSoapFault($method, $fault, $requestXml, $this->trace ? $body : null, PlcCallOutcome::Unknown);
     }
 
-    /** The outcome of a fault raised by the HTTP layer, before an answer was received. */
+    /** The outcome of a fault raised by the HTTP layer, before a response was received. */
     private static function transportOutcome(SoapClient $client, SoapFault $fault): PlcCallOutcome
     {
         if ($fault->faultcode !== 'HTTP') {
@@ -252,7 +261,7 @@ final class SoapPlcTransport implements PlcTransport
     }
 
     /**
-     * The HTTP status of the answer whose reason phrase is the fault string.
+     * The HTTP status of the response whose reason phrase is the fault string.
      * Headers of an earlier call, with another reason phrase, are ignored.
      */
     private static function httpStatus(?string $headers, string $reasonPhrase): ?int
@@ -265,7 +274,7 @@ final class SoapPlcTransport implements PlcTransport
     }
 
     /**
-     * The faultcode of a SOAP Fault answer as [namespace URI, local name], or null
+     * The faultcode of a SOAP Fault response as [namespace URI, local name], or null
      * when the body is not a SOAP Fault. The prefix of the QName is resolved
      * against the namespaces in scope at the faultcode element; an unknown prefix
      * gives a null namespace.
@@ -303,7 +312,7 @@ final class SoapPlcTransport implements PlcTransport
     /**
      * A SOAP 1.1 Client fault (also Client.Subcode). WCF also gives this code to
      * a fault the operation itself throws, possibly after it stored data, so it
-     * proves a rejection only for operations that change nothing at Post.
+     * proves a rejection only for a read-only operation.
      */
     private static function isClientFault(string $localName): bool
     {

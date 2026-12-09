@@ -1,10 +1,10 @@
 # Bundled PLC WSDL
 
-The package's SOAP transport loads `ShippingService.wsdl` from this directory, so no WSDL or XSD is downloaded from Post at runtime. Set `PLC_WSDL` (`post-plc.soap.wsdl`) to a local path or URL to use another copy, for example `https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl`.
+The package's SOAP transport loads `ShippingService.wsdl` from this directory, so no WSDL or XSD is downloaded at runtime. Set `PLC_WSDL` (`post-plc.soap.wsdl`) to a local path or an https URL to use another copy, for example `https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl`.
 
-The same files are used by the package's contract tests and by the live drift check. There is no second copy in `tests/`.
+The package's contract tests and the live drift check use the same files.
 
-Downloaded on 2026-12-08 from Austrian Post's production service:
+Downloaded on 2026-12-08 from the PLC production service:
 
 | Local file | Source |
 |---|---|
@@ -18,19 +18,19 @@ Downloaded on 2026-12-08 from Austrian Post's production service:
 | `ShippingService.xsd3.xsd` | `https://plc.post.at/Post.Webservice/ShippingService.svc?xsd=xsd3` (`http://Core.Model`) |
 | `ShippingService.xsd4.xsd` | `https://plc.post.at/Post.Webservice/ShippingService.svc?xsd=xsd4` (`http://schemas.datacontract.org/2004/07/Post.Webservice`) |
 
-The set was collected by following every `wsdl:import/@location`, `xsd:import/@schemaLocation` and `xsd:include/@schemaLocation` from the root WSDL. The sandbox WSDL (`https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc?wsdl`) references the same nine documents; apart from the host they are identical, so only the production set is stored.
+The set contains every document that the root WSDL reaches through `wsdl:import/@location`, `xsd:import/@schemaLocation` and `xsd:include/@schemaLocation`. The sandbox WSDL (`https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc?wsdl`) references the same nine documents, identical apart from the host, so only the production set is stored.
 
 Changes made to the downloaded documents:
 
 - every `location`/`schemaLocation` of an import was rewritten to the local file name above, so the set loads offline;
 - pretty-printed (`DOMDocument::formatOutput`), LF line endings;
-- nothing else. The service address (`soap:address`) still names `https://plc.post.at/Post.Webservice/ShippingService.svc/secure`. The transport always sends the configured endpoint (`post-plc.endpoints.*`) as `SoapClient`'s `location`, so the sandbox uses the same files.
+- nothing else. The service address (`soap:address`) is still `https://plc.post.at/Post.Webservice/ShippingService.svc/secure`. The transport sends the configured endpoint (`post-plc.endpoints.*`) as `SoapClient`'s `location`, so the sandbox uses the same files.
 
 ## Refreshing
 
 In a clone of the repository:
 
-1. Run the live drift check. It downloads the production set, applies the same rewriting and compares it with this directory:
+1. Run the live drift check. It downloads the production set, rewrites it the same way and compares it with this directory:
 
    ```bash
    vendor/bin/pest --group=live
