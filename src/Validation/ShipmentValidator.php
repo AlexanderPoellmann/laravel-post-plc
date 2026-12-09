@@ -14,12 +14,22 @@ use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ReturnOptions;
 use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServices;
 use AlexanderPoellmann\LaravelPostPlc\Support\PlcDateTime;
+use DateTimeImmutable;
 
 final readonly class ShipmentValidator
 {
     private const string DATETIME_PATTERN = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/D';
 
     private const int REFERENCE_MAX_LENGTH = 50;
+
+    /** SN#10038: "Nachnahmesendungen sind mit EUR 25.000,00 begrenzt." */
+    private const float CASH_ON_DELIVERY_MAX_EUR = 25000.00;
+
+    /** SN#10039: "Wertsendungen sind mit EUR 10.000,00 begrenzt." */
+    private const float VALUE_SHIPMENT_MAX_EUR = 10000.00;
+
+    /** SN#10098: "Das Versandprodukt "97" erlaubt maximal 1 Packstück." */
+    private const int WERTPAKET_PREMIUM_MAX_PARCELS = 1;
 
     public function __construct(
         private CustomsRequirementResolver $customsRequirementResolver,
@@ -132,8 +142,13 @@ final readonly class ShipmentValidator
 
                 if ($collo->ColloCodeList !== null) {
                     foreach ($collo->ColloCodeList as $codeIndex => $code) {
-                        if ($code->Code !== null && mb_strlen($code->Code) > 50) {
-                            $result->add('collo.code_too_long', sprintf('ColloList.%s.ColloCodeList.%s.Code', $colloIndex, $codeIndex), 'Collo code may not exceed 50 characters.');
+                        $codePath = sprintf('ColloList.%s.ColloCodeList.%s.Code', $colloIndex, $codeIndex);
+
+                        // ColloCodeRow is shared with Post's answers, where Code may be nil; a request needs it.
+                        if (! $this->hasValue($code->Code)) {
+                            $result->add('10008', $codePath, 'A collo code in ColloCodeList requires a Code.');
+                        } elseif (mb_strlen((string) $code->Code) > 50) {
+                            $result->add('collo.code_too_long', $codePath, 'Collo code may not exceed 50 characters.');
                         }
                     }
                 }
@@ -180,7 +195,7 @@ final readonly class ShipmentValidator
 
         if ($allowedServices !== null && ! $allowedServices->allowsProduct($productCode)) {
             $result->add(
-                '10055',
+                '10056',
                 'DeliveryServiceThirdPartyID',
                 sprintf('Product %s is not returned by GetAllowedServicesForCountry for this destination.', $productCode->value),
             );
@@ -194,11 +209,22 @@ final readonly class ShipmentValidator
             $result->add('10070', 'OURecipientAddress', 'Next Day requires both a recipient phone number and email address.');
         }
 
+        if ($shipment->knownProduct() === PostProductCodes::WertpaketPremium) {
+            if ($shipment->ColloList !== null && count($shipment->ColloList) > self::WERTPAKET_PREMIUM_MAX_PARCELS) {
+                $result->add('10098', 'ColloList', sprintf('Wertpaket Premium (97) allows at most %d parcel.', self::WERTPAKET_PREMIUM_MAX_PARCELS));
+            }
+
+            if (! $shipment->OURecipientAddress->hasEmail()) {
+                $result->add('10099', 'OURecipientAddress.Email', 'Wertpaket Premium (97) requires a recipient email address.');
+            }
+        }
+
         if ($shipment->FeatureList === null) {
             return;
         }
 
-        $features = [];
+        // A list, not a map: codes such as '118' would become integer array keys.
+        $codes = [];
 
         foreach ($shipment->FeatureList as $index => $feature) {
             if (! $feature instanceof FeatureRow) {
@@ -209,11 +235,11 @@ final readonly class ShipmentValidator
             $code = $featureCode->value;
             $path = sprintf('FeatureList.%s', $index);
 
-            if (isset($features[$code])) {
+            if (in_array($code, $codes, true)) {
                 $result->add('feature.duplicate', $path.'.ThirdPartyID', sprintf('Feature %s may only be supplied once.', $code));
             }
 
-            $features[$code] = $feature;
+            $codes[] = $code;
             $this->validateFeatureValues($feature, $shipment, $path, $result);
 
             if ($allowedServices !== null
@@ -227,15 +253,26 @@ final readonly class ShipmentValidator
             }
         }
 
-        if (isset($features[Features::PreferredPickupStation->value], $features[Features::PersonalDelivery->value])) {
+        $has = static fn (Features $feature): bool => in_array($feature->value, $codes, true);
+
+        if ($has(Features::PreferredPickupStation) && $has(Features::PersonalDelivery)) {
             $result->add('10051', 'FeatureList', 'Personal delivery cannot be combined with delivery to a pickup station.');
         }
 
-        if (isset($features[Features::PreferredPickupStation->value])
-            && (isset($features[Features::CashOnDelivery->value]) || isset($features[Features::CashOnDeliveryInternational->value]))) {
+        if ($has(Features::PreferredPickupStation)
+            && ($has(Features::CashOnDelivery) || $has(Features::CashOnDeliveryInternational))) {
             $result->add('10052', 'FeatureList', 'Cash on delivery cannot be combined with delivery to a pickup station.');
         }
 
+        if ($has(Features::PreferredTimeWindow) && ! $has(Features::PreferredDay)) {
+            $result->add('10048', 'FeatureList', 'A preferred time window (118) requires a preferred day (143).');
+        }
+
+        if ($shipment->knownProduct() === PostProductCodes::SameDay
+            && $has(Features::Fresh)
+            && (! $shipment->OURecipientAddress->hasPhone() || ! $shipment->OURecipientAddress->hasEmail())) {
+            $result->add('10071', 'OURecipientAddress', 'Same Day with Fresh (116) requires both a recipient phone number and email address.');
+        }
     }
 
     private function validateFeatureValues(
@@ -259,15 +296,32 @@ final readonly class ShipmentValidator
         switch ($feature->code()->known()) {
             case Features::CashOnDelivery:
             case Features::CashOnDeliveryInternational:
-                $this->requirePositiveAmount($feature->Value1, $path.'.Value1', $result);
+                // SN#10038 covers both a missing or invalid amount and one above EUR 25,000.00.
+                if ($this->requirePositiveAmount($feature->Value1, $path.'.Value1', $result, '10038')) {
+                    $this->limitEuroAmount($feature, self::CASH_ON_DELIVERY_MAX_EUR, '10038', $path, 'Cash on delivery', $result);
+                }
                 $this->requireCurrency($feature->Value2, $path.'.Value2', $result);
                 $this->requirePipeParts($feature->Value3, 3, $path.'.Value3', $result);
                 $this->requireValue($feature->Value4, $path.'.Value4', $result);
                 break;
 
             case Features::ValueShipment:
+                if ($this->requirePositiveAmount($feature->Value1, $path.'.Value1', $result)) {
+                    $this->limitEuroAmount($feature, self::VALUE_SHIPMENT_MAX_EUR, '10039', $path, 'A value shipment', $result);
+                }
+                $this->requireCurrency($feature->Value2, $path.'.Value2', $result);
+                break;
+
+            case Features::PostPay:
                 $this->requirePositiveAmount($feature->Value1, $path.'.Value1', $result);
                 $this->requireCurrency($feature->Value2, $path.'.Value2', $result);
+                $this->requireValue($feature->Value3, $path.'.Value3', $result);
+                $this->requireValue($feature->Value4, $path.'.Value4', $result);
+                $this->requireDate($feature->Value5, $path.'.Value5', $result);
+                break;
+
+            case Features::DirectDelivery:
+                $this->requireValue($feature->Value1, $path.'.Value1', $result);
                 break;
 
             case Features::AdditionalInsurance:
@@ -392,12 +446,12 @@ final readonly class ShipmentValidator
             return;
         }
 
-        if (! $shipment->OURecipientAddress->hasPhoneOrEmail()) {
-            $result->add('10074', 'OURecipientAddress', 'Customs shipments require a recipient phone number or email address.');
+        if ($shipment->OUShipperAddress !== null && ! $shipment->OUShipperAddress->hasPhoneOrEmail()) {
+            $result->add('10074', 'OUShipperAddress', 'Customs shipments require a sender phone number or email address.');
         }
 
-        if ($shipment->OUShipperAddress !== null && ! $shipment->OUShipperAddress->hasPhoneOrEmail()) {
-            $result->add('10075', 'OUShipperAddress', 'Customs shipments require a sender phone number or email address.');
+        if (! $shipment->OURecipientAddress->hasPhoneOrEmail()) {
+            $result->add('10075', 'OURecipientAddress', 'Customs shipments require a recipient phone number or email address.');
         }
 
         if ($shipment->ColloList === null || count($shipment->ColloList) === 0) {
@@ -459,8 +513,10 @@ final readonly class ShipmentValidator
             $result->add('10076', $path.'.CountryOfOriginID', 'CountryOfOriginID must be a two-letter ISO country code.');
         }
 
-        if ($article->ValueOfGoodsPerUnit === null || $article->ValueOfGoodsPerUnit < 0) {
-            $result->add('10076', $path.'.ValueOfGoodsPerUnit', 'ValueOfGoodsPerUnit must be zero or greater.');
+        if ($article->ValueOfGoodsPerUnit === null) {
+            $result->add('10076', $path.'.ValueOfGoodsPerUnit', 'ValueOfGoodsPerUnit is required for non-document customs articles.');
+        } elseif ($article->ValueOfGoodsPerUnit <= 0) {
+            $result->add('10097', $path.'.ValueOfGoodsPerUnit', 'ValueOfGoodsPerUnit must be greater than zero.');
         }
 
         if (! preg_match('/^[A-Z]{3}$/', strtoupper((string) $article->CurrencyID))) {
@@ -488,17 +544,45 @@ final readonly class ShipmentValidator
         }
     }
 
-    private function requirePositiveAmount(?string $value, string $path, ValidationResult $result): void
+    /** Report a missing, non-numeric or non-positive amount; returns whether the amount is valid. */
+    private function requirePositiveAmount(?string $value, string $path, ValidationResult $result, string $code = 'feature.amount_required'): bool
     {
         if (! is_numeric($value) || (float) $value <= 0) {
-            $result->add('10067', $path, 'A positive amount is required.');
+            $result->add($code, $path, 'A positive amount is required.');
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /** Post states these limits in EUR, so only an amount in EUR is compared with them. */
+    private function limitEuroAmount(FeatureRow $feature, float $max, string $code, string $path, string $subject, ValidationResult $result): void
+    {
+        if (strtoupper(trim((string) $feature->Value2)) === 'EUR' && (float) $feature->Value1 > $max) {
+            $result->add($code, $path.'.Value1', sprintf('%s is limited to EUR %s.', $subject, number_format($max, 2, '.', ',')));
         }
     }
 
     private function requireCurrency(?string $value, string $path, ValidationResult $result): void
     {
         if (! preg_match('/^[A-Z]{3}$/', strtoupper((string) $value))) {
-            $result->add('10068', $path, 'A three-letter currency code is required.');
+            $result->add('feature.currency_required', $path, 'A three-letter currency code is required.');
+        }
+    }
+
+    private function requireDate(?string $value, string $path, ValidationResult $result): void
+    {
+        if (! $this->hasValue($value)) {
+            $result->add('feature.value_required', $path, 'A value is required.');
+
+            return;
+        }
+
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', (string) $value);
+
+        if ($date === false || $date->format('Y-m-d') !== $value) {
+            $result->add('feature.date_format', $path, 'A date in the format Y-m-d is required, e.g. 2025-01-31.');
         }
     }
 

@@ -201,3 +201,50 @@ it('reports a SOAP fault of a return as PlcRequestException', function (string $
             ->and($exception->mayHaveCreatedShipment())->toBeTrue(),
     );
 })->with('return operations');
+
+it('rejects a return row whose credentials differ from the service\'s profile before sending (shipment.credentials_mismatch)', function (string $operation, ServiceMethods $method, string $field, PlcConfiguration $rowConfiguration): void {
+    $transport = new FakePlcTransport;
+    $client = new LaravelPostPlc(
+        new PlcConfiguration('test', '111001', '111002', '00000000-0000-0000-0000-000000111003', false, 'https://plc.invalid', 'https://sandbox.invalid'),
+        $transport,
+    );
+    $shipment = (new ReturnShipmentFactory(new LaravelPostPlc($rowConfiguration, $transport)))->fromAddresses(
+        ShipmentFixtures::address('AT', true),
+        ShipmentFixtures::address('AT', true),
+    );
+
+    try {
+        (new ReturnLabelService($client, app(ShipmentValidator::class)))->{$operation}($shipment);
+        test()->fail('Expected a ShipmentValidationException.');
+    } catch (ShipmentValidationException $exception) {
+        expect(array_map(fn ($error) => [$error->code, $error->path], $exception->result->errors()))
+            ->toBe([['shipment.credentials_mismatch', $field]]);
+
+        foreach (['111001', '111002', '111003', '777001', '777002', '777003'] as $credential) {
+            expect($exception->getMessage())->not->toContain($credential);
+        }
+    }
+
+    $transport->assertNothingSent();
+})->with('return operations')->with([
+    'ClientID' => ['ClientID', new PlcConfiguration('test', '777001', '111002', '00000000-0000-0000-0000-000000111003', false, 'https://plc.invalid', 'https://sandbox.invalid')],
+    'OrgUnitID' => ['OrgUnitID', new PlcConfiguration('test', '111001', '777002', '00000000-0000-0000-0000-000000111003', false, 'https://plc.invalid', 'https://sandbox.invalid')],
+    'OrgUnitGuid' => ['OrgUnitGuid', new PlcConfiguration('test', '111001', '111002', '00000000-0000-0000-0000-000000777003', false, 'https://plc.invalid', 'https://sandbox.invalid')],
+]);
+
+it('sends a return row with the service\'s credentials, the GUID in any case (shipment.credentials_mismatch)', function (string $operation, ServiceMethods $method): void {
+    $transport = new FakePlcTransport;
+    $client = new LaravelPostPlc(
+        new PlcConfiguration('test', '111001', '111002', '00000000-0000-0000-0000-00000011100a', false, 'https://plc.invalid', 'https://sandbox.invalid'),
+        $transport,
+    );
+    $shipment = (new ReturnShipmentFactory(new LaravelPostPlc(
+        new PlcConfiguration('test', '111001', '111002', '00000000-0000-0000-0000-00000011100A', false, 'https://plc.invalid', 'https://sandbox.invalid'),
+        $transport,
+    )))->fromAddresses(ShipmentFixtures::address('AT', true), ShipmentFixtures::address('AT', true));
+
+    (new ReturnLabelService($client, app(ShipmentValidator::class)))->{$operation}($shipment);
+
+    expect($transport->calls)->toHaveCount(1)
+        ->and($transport->calls[0]['method'])->toBe($method);
+})->with('return operations');

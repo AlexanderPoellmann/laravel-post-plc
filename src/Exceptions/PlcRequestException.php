@@ -7,6 +7,7 @@ namespace AlexanderPoellmann\LaravelPostPlc\Exceptions;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PlcCallOutcome;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
+use InvalidArgumentException;
 use RuntimeException;
 use SoapFault;
 use Throwable;
@@ -64,9 +65,21 @@ final class PlcRequestException extends RuntimeException
      * Post answered with an errorCode. When the answer also carries tracking
      * codes or shipment documents, the shipment may exist, so the outcome is
      * Unknown; otherwise Post rejected the request.
+     *
+     * Without $errorCode and $errorMessage, they are read from the answer's
+     * errorCode and errorMessage.
+     *
+     * @throws InvalidArgumentException when no $errorCode is given and the answer carries none
      */
-    public static function fromErrorAnswer(PlcResponse $response, string $errorCode, ?string $errorMessage): self
+    public static function fromErrorAnswer(PlcResponse $response, ?string $errorCode = null, ?string $errorMessage = null): self
     {
+        $errorCode ??= self::answerValue($response, 'errorCode');
+        $errorMessage ??= self::answerValue($response, 'errorMessage');
+
+        if ($errorCode === null) {
+            throw new InvalidArgumentException(sprintf('The answer to %s carries no errorCode.', $response->method->value));
+        }
+
         $trackingCodes = $response->trackingCodes();
         $hasDocuments = self::hasShipmentDocuments($response);
 
@@ -97,6 +110,18 @@ final class PlcRequestException extends RuntimeException
     public function mayHaveCreatedShipment(): bool
     {
         return $this->method->createsShipment() && $this->outcome === PlcCallOutcome::Unknown;
+    }
+
+    /** A non-empty scalar of the answer's top level, as a string; null when it is missing or cannot be read. */
+    private static function answerValue(PlcResponse $response, string $key): ?string
+    {
+        try {
+            $value = $response->toArray()[$key] ?? null;
+        } catch (Throwable) {
+            return null;
+        }
+
+        return is_scalar($value) && trim((string) $value) !== '' ? (string) $value : null;
     }
 
     private static function hasShipmentDocuments(PlcResponse $response): bool

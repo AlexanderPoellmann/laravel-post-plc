@@ -205,7 +205,7 @@ PLC expects dates as `xs:dateTime` in Austrian local time without an offset, for
 
 - `DateTimeInterface` values are converted to the configured time zone.
 - Strings are accepted as `Y-m-d` (midnight), `Y-m-d H:i`, `Y-m-d H:i:s`, `Y-m-d\TH:i` or `Y-m-d\TH:i:s`. Without an offset they are taken as local time and are not converted. Fractional seconds are dropped. A trailing `Z` or `±HH:MM` makes the value convert to the configured time zone.
-- Anything else, such as `tomorrow`, `09.12.2026` or `2026-02-30`, is kept unchanged and reported by the validators (`shipment.datetime_format`, `pickup.datetime_format`). `ShipmentValidator` also reports `shipment.shipping_window` when `ShippingDateTimeTo` is earlier than `ShippingDateTimeFrom`.
+- Anything else, such as `tomorrow`, `09.12.2026` or `2026-02-30`, is kept unchanged and reported by the validators (`shipment.datetime_format`; for the pickup `Date`, Post's `10089`). `ShipmentValidator` also reports `shipment.shipping_window` when `ShippingDateTimeTo` is earlier than `ShippingDateTimeFrom`.
 
 The time zone defaults to `Europe/Vienna` and can be changed with `PLC_TIMEZONE` (`post-plc.timezone`). It applies to all profiles. An unknown identifier throws `InvalidPlcConfiguration` when the first date is formatted. `PlcDateTime::format()` is available for your own values:
 
@@ -230,6 +230,42 @@ $validation->throwIfInvalid();
 ```
 
 Local validation covers documented address lengths, domestic/international route scope for known products, contact requirements, incompatible delivery features, weights, return settings, COD/insurance data, German branch handling and customs/article rules.
+
+Each `ValidationError` has a `code`, a `path` and a `message`. Where Post's mapping file (sheet "Fehlercodes") has a code for the rule, `code` is Post's number without the `SN#` prefix, for example `10038` for Post's `SN#10038`; `$result->has('10038')` checks for it. Other rules use the package's own codes. `ShipmentValidator` and `PickupOrderValidator` report these Post codes:
+
+| Code | Rule | Post's text |
+|---|---|---|
+| `10008` | A `ColloCodeRow` in a request's `ColloCodeList` needs a `Code` | row 10 |
+| `10030` | Wunsch-Postfiliale (`052`) needs the recipient's phone or e-mail | Fehlercodes row 32 |
+| `10032` | Wunsch-Abholstation (`053`) needs the recipient's phone or e-mail | row 34 |
+| `10037` | Cash on delivery: `Value3` must be IBAN, BIC and holder, separated by pipes | row 39 |
+| `10038` | Cash on delivery (`006`, `022`): a positive amount, at most EUR 25,000.00 | row 40 |
+| `10039` | Value shipment (`011`): at most EUR 10,000.00 | row 41 |
+| `10044` | Sender or recipient must be in Austria | row 46 |
+| `10048` | Wunsch-Zeitfenster (`118`) needs Wunsch-Tag (`143`) | row 50 |
+| `10051` | Persönlich (`045`) and Wunsch-Abholstation (`053`) cannot be combined | row 53 |
+| `10052` | Cash on delivery and Wunsch-Abholstation (`053`) cannot be combined | row 54 |
+| `10056` | The product is not usable for the destination (route scope, or not returned by `GetAllowedServicesForCountry`) | row 58 |
+| `10070` | Next Day (`65`) needs the recipient's phone and e-mail | row 72 |
+| `10071` | Same Day (`64`) with Fresh (`116`) needs the recipient's phone and e-mail | row 73 |
+| `10074` | Customs: the sender's phone or e-mail | row 76 |
+| `10075` | Customs: the recipient's phone or e-mail | row 77 |
+| `10076` | Customs: every parcel needs an article, and goods need their mandatory fields | row 78 |
+| `10077` | Customs: all articles in one currency | row 79 |
+| `10079` | Customs: HS tariff number of 6 to 10 digits | row 81 |
+| `10081` | The service is not offered for the product (`GetAllowedServicesForCountry`) | row 83 |
+| `10089` | Pickup: `PickupDateTimeWindow` needs `Date` in the PLC date format, `TimeFrom` and `TimeTo`; each field is reported on its own path | row 91 |
+| `10090` | Pickup: `NumberOfPackages` a positive whole number, no empty entry in `ShipmentNumberList` | row 92 |
+| `10093` | Pickup: `SecurePickupLocationTypeID` set for `Secure` only | row 95 |
+| `10094` | Pickup: `OtherSecurePickupLocation` for location type 6 ("Other") | row 96 |
+| `10096` | Pickup: terms and conditions accepted | row 98 |
+| `10097` | Customs: article value greater than 0 | row 99 |
+| `10098` | Wertpaket Premium (`97`): at most one parcel | row 100 |
+| `10099` | Wertpaket Premium (`97`): the recipient's e-mail | row 101 |
+
+Rows refer to sheet "Fehlercodes" of Post's `PLCMapping.xlsx`. The EUR limits of `10038` and `10039` are checked when the currency (`Value2`) is `EUR`. Phone numbers and e-mail addresses are only checked for presence. Package codes for value rules include `feature.amount_required`, `feature.currency_required`, `feature.value_required`, `feature.date_format` (PostPay's order date, `Y-m-d`) and `feature.value_too_long`.
+
+`ReturnLabelService` also reports `shipment.credentials_mismatch` when the row's `ClientID`, `OrgUnitID` or `OrgUnitGuid` differ from the profile the service sends with. The message names the field, never the value.
 
 The PLC service remains authoritative for rules that depend on the active customer setup, postcode, current Austrian Post configuration or contract-specific server logic.
 
@@ -439,7 +475,7 @@ The current service enum contains every operation documented by PLC API v2.0:
 - `ImportShipmentReturnImage`
 - `ImportShipmentForce`
 - `ImportAddress`
-- `PerformEndOfDay`
+- `PerformEndOfDay` (Post answers `SN#10120` when end of day is not possible because no shipment has all its labels printed.)
 - `PerformEndOfDaySelect`
 - `CancelShipments`
 - `GetAllowedServicesForCountry`
@@ -569,9 +605,11 @@ $response = $client->request(ServiceMethods::ImportShipmentForce, $row, asRow: t
 $result = $client->toObject();
 
 if (filled($result->errorCode)) {
-    throw PlcRequestException::fromErrorAnswer($response, $result->errorCode, $result->errorMessage);
+    throw PlcRequestException::fromErrorAnswer($response);
 }
 ```
+
+With only the response, `fromErrorAnswer()` reads `errorCode` and `errorMessage` from Post's answer. You can still pass both yourself as the second and third argument.
 
 ### Error answers and error records
 

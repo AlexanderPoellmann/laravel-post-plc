@@ -13,6 +13,9 @@ final class PickupOrderValidator
 {
     private const string DATETIME_PATTERN = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/D';
 
+    /** PickupOrderRow Reference1 and Reference2: Text, 100 characters. */
+    private const int REFERENCE_MAX_LENGTH = 100;
+
     public function __construct(private readonly AddressValidator $addressValidator = new AddressValidator) {}
 
     public function validate(PickupOrderRow $order): ValidationResult
@@ -22,11 +25,24 @@ final class PickupOrderValidator
         $date = $order->PickupDateTimeWindow->Date;
 
         if (preg_match(self::DATETIME_PATTERN, $date) !== 1 || ! PlcDateTime::isValid($date)) {
-            $result->add('pickup.datetime_format', 'PickupDateTimeWindow.Date', 'PickupDateTimeWindow.Date must be a date in the format Y-m-d\\TH:i:s, e.g. 2026-12-09T00:00:00.');
+            $result->add('10089', 'PickupDateTimeWindow.Date', 'PickupDateTimeWindow.Date must be a date in the format Y-m-d\\TH:i:s, e.g. 2026-12-09T00:00:00.');
         }
 
-        if ($order->NumberOfPackages !== null && ($order->NumberOfPackages < 1 || $order->NumberOfPackages > 5)) {
-            $result->add('10090', 'NumberOfPackages', 'NumberOfPackages must be between 1 and 5.');
+        // PickupDateTimeWindowRow is shared with Post's answers, where both may be nil; a request needs them.
+        foreach (['TimeFrom' => $order->PickupDateTimeWindow->TimeFrom, 'TimeTo' => $order->PickupDateTimeWindow->TimeTo] as $field => $value) {
+            if ($value === null || trim($value) === '') {
+                $result->add('10089', 'PickupDateTimeWindow.'.$field, sprintf('PickupDateTimeWindow.%s is required.', $field));
+            }
+        }
+
+        if ($order->NumberOfPackages !== null && $order->NumberOfPackages < 1) {
+            $result->add('10090', 'NumberOfPackages', 'NumberOfPackages must be a positive whole number.');
+        }
+
+        foreach ($order->ShipmentNumberList ?? [] as $index => $number) {
+            if (trim((string) $number) === '') {
+                $result->add('10090', sprintf('ShipmentNumberList.%s', $index), 'A shipment number in ShipmentNumberList may not be empty.');
+            }
         }
 
         if ($order->PickupLocationType === PickupLocationTypes::Secure && $order->SecurePickupLocationType === null) {
@@ -51,8 +67,8 @@ final class PickupOrderValidator
         }
 
         foreach (['Reference1' => $order->Reference1, 'Reference2' => $order->Reference2] as $field => $value) {
-            if ($value !== null && mb_strlen($value) > 45) {
-                $result->add('pickup.reference_too_long', $field, $field.' may not exceed 45 characters.');
+            if ($value !== null && mb_strlen($value) > self::REFERENCE_MAX_LENGTH) {
+                $result->add('pickup.reference_too_long', $field, sprintf('%s may not exceed %d characters.', $field, self::REFERENCE_MAX_LENGTH));
             }
         }
 

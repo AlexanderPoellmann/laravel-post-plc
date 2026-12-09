@@ -57,6 +57,23 @@ All notable changes to `laravel-post-plc` will be documented in this file.
 - Add: `ShipmentDocumentEntry::$Reference3`.
 - Docs: enum docblocks give Post's current names, such as "Kleinpaket" (`96`) and "Kleinpaket Plus" (`16`), and the value fields of each service. `Features::ReturnReceipt` (`009` Rückschein) stays: Post's changelog 1.7 calls it discontinued as of 01.10.2021, but the current mapping file and `GetAllowedServicesForCountry` still offer it.
 - **Breaking:** fix the return fields: `returnMode(ReturnOptions)` is sent as `ReturnOptionID` (Rücksendeoption) and `returnPath(ReturnPaths)` as `ReturnModeID` (Rücksendeweg). They were swapped, so Post read the option as the route and the route as the option. `ShipmentValidator` checks `ReturnDays` against `ReturnOptionID` `AfterDays`. See `UPGRADING.md`.
+- **Breaking:** `ShipmentValidator` reports a customs sender without phone or e-mail as `10074` and a customs recipient without them as `10075`, as Post's error list does. The two codes were swapped.
+- **Breaking:** a product that `GetAllowedServicesForCountry` does not return is reported as `10056` ("Versandprodukt … kann für das Zielland … nicht genutzt werden") instead of `10055`.
+- **Breaking:** a missing or invalid amount is reported as `feature.amount_required` (value `011`, insurance `063`, PostPay `201`) or `10038` (cash on delivery `006`, `022`), and a missing or invalid currency as `feature.currency_required`, instead of `10067` and `10068`, which Post uses for other rules.
+- **Breaking:** `ShipmentValidator` rejects cash on delivery above EUR 25,000.00 (`10038`) and value shipments above EUR 10,000.00 (`10039`), for amounts in EUR.
+- **Breaking:** `ShipmentValidator` rejects a customs article value of `0` or less (`10097`); a missing value stays `10076`.
+- **Breaking:** `ShipmentValidator` rejects Wunsch-Zeitfenster (`118`) without Wunsch-Tag (`143`) (`10048`).
+- **Breaking:** `ShipmentValidator` rejects Same Day (`64`) with Fresh (`116`) without the recipient's phone and e-mail (`10071`).
+- **Breaking:** `ShipmentValidator` rejects Wertpaket Premium (`97`) with more than one parcel (`10098`) or without the recipient's e-mail (`10099`).
+- **Breaking:** `ShipmentValidator` requires PostPay's (`201`) amount, currency, merchant name, order number and order date (`Y-m-d`, `feature.date_format`), and Direkt Zustellung's (`204`) locker ID.
+- **Breaking:** `ShipmentValidator` reports a `ColloCodeRow` without `Code` in a request's `ColloCodeList` as `10008`.
+- **Breaking:** `PickupOrderValidator` reports a missing `TimeFrom` or `TimeTo` of `PickupDateTimeWindow` as `10089`, and an empty entry in `ShipmentNumberList` as `10090`.
+- **Breaking:** `PickupOrderValidator` reports a `PickupDateTimeWindow` `Date` that is not in the PLC date format as Post's `10089`; the package's own code for it is gone. See `UPGRADING.md`.
+- **Breaking:** `ReturnLabelService::createLabel()` and `createQr()` reject a row whose `ClientID`, `OrgUnitID` or `OrgUnitGuid` differ from the service's profile (`shipment.credentials_mismatch`) before sending. The message names the field, not the value.
+- Change: `PickupOrderValidator` no longer limits `NumberOfPackages` to 5; Post's file gives no upper limit. It must still be a positive whole number (`10090`).
+- Change: pickup `Reference1` and `Reference2` may have up to 100 characters, as Post's file states, instead of 45.
+- Add: `PlcRequestException::fromErrorAnswer(PlcResponse $response)` reads `errorCode` and `errorMessage` from the answer; the three-argument form keeps working.
+- Docs: the README lists the Post codes the validators report, with Post's text, and says that `PerformEndOfDay` fails with `SN#10120` when no shipment has all its labels printed.
 
 ## 0.2.0
 

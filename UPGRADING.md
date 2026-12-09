@@ -256,3 +256,52 @@ New properties, added as the last constructor parameters, so positional calls ke
 If you call `returnMode()` and `returnPath()` with what you mean, there is nothing to change: Post now receives it. If you swapped the arguments to get the result you wanted from Post, undo that. If you set `ReturnModeID` and `ReturnOptionID` yourself in an array or with `ShipmentRow::from()`, they are sent as given: put the route in `ReturnModeID` and the option in `ReturnOptionID`.
 
 `ShipmentValidator` reports `shipment.return_days` when `ReturnOptionID` is `AfterDays` (`2`) and `ReturnDays` is missing or not positive. Before, it checked `ReturnModeID`.
+
+### Validator codes follow Post's error list
+
+`ShipmentValidator` and `PickupOrderValidator` report only rules that Post's mapping file states, with Post's code (without the `SN#` prefix) where one exists. If you match on `ValidationError::$code` or `ValidationResult::has()`, update these codes:
+
+| Rule | Code before | Code now |
+|---|---|---|
+| Customs: sender without phone or e-mail | `10075` | `10074` (Post: sender) |
+| Customs: recipient without phone or e-mail | `10074` | `10075` (Post: recipient) |
+| Product not returned by `GetAllowedServicesForCountry` | `10055` | `10056` |
+| Cash on delivery (`006`, `022`): missing, non-numeric or non-positive amount | `10067` | `10038` |
+| Value (`011`), insurance (`063`), PostPay (`201`): missing, non-numeric or non-positive amount | `10067` | `feature.amount_required` |
+| Missing or invalid three-letter currency (`006`, `011`, `022`, `063`, `201`) | `10068` | `feature.currency_required` |
+| Pickup `PickupDateTimeWindow.Date` not in the PLC date format | `pickup.datetime_format` | `10089` |
+
+Post's `10067` is a currency that is not possible for the product, service and destination, and `10068` an amount above a maximum; the package no longer reports either. `10055` is Post's code for a product, service and destination that cannot be combined.
+
+New rejections, before anything is sent:
+
+- `10038`: cash on delivery above EUR 25,000.00 (when `Value2` is `EUR`).
+- `10039`: value shipment (`011`) above EUR 10,000.00 (when `Value2` is `EUR`).
+- `10048`: Wunsch-Zeitfenster (`118`) without Wunsch-Tag (`143`).
+- `10071`: Same Day (`64`) with Fresh (`116`) without the recipient's phone and e-mail.
+- `10097`: a customs article value of `0` or less. Before, `0` was accepted.
+- `10098`: Wertpaket Premium (`97`) with more than one parcel.
+- `10099`: Wertpaket Premium (`97`) without the recipient's e-mail.
+- PostPay (`201`): `Value1` to `Value5` are required (`feature.amount_required`, `feature.currency_required`, `feature.value_required`), and `Value5` must be a date `Y-m-d` (`feature.date_format`).
+- Direkt Zustellung (`204`): `Value1`, the locker ID, is required (`feature.value_required`).
+- `10008`: a `ColloCodeRow` in a request's `ColloCodeList` without `Code`.
+- `10089`: a pickup order whose `PickupDateTimeWindow` has no `TimeFrom` or `TimeTo`. Each missing field is reported on its own path.
+- `10090`: an empty entry in a pickup order's `ShipmentNumberList`.
+- `shipment.credentials_mismatch`: `ReturnLabelService::createLabel()` and `createQr()` throw `ShipmentValidationException` when the row's `ClientID`, `OrgUnitID` or `OrgUnitGuid` differ from the profile the service sends with (the GUID is compared without regard to case). Build return rows with the service's `factory()`, or with `forProfile()` on both.
+
+Relaxed:
+
+- `NumberOfPackages` of a pickup order has no upper limit any more. Post's file gives none; the package used to reject more than 5. It must still be a positive whole number (`10090`).
+- Pickup `Reference1` and `Reference2` may have up to 100 characters, as Post's file states, instead of 45.
+
+### `PlcRequestException::fromErrorAnswer()` takes the response alone
+
+`PlcRequestException::fromErrorAnswer(PlcResponse $response)` reads `errorCode` and `errorMessage` from Post's answer. The three-argument form keeps working; a `null` second or third argument is read from the answer as well. When no `errorCode` is given and the answer has none, it throws `InvalidArgumentException`.
+
+```php
+// Before
+throw PlcRequestException::fromErrorAnswer($response, $result->errorCode, $result->errorMessage);
+
+// Now
+throw PlcRequestException::fromErrorAnswer($response);
+```

@@ -18,6 +18,7 @@ use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServices;
 use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
 use AlexanderPoellmann\LaravelPostPlc\Validation\ShipmentValidator;
+use AlexanderPoellmann\LaravelPostPlc\Validation\ValidationResult;
 use InvalidArgumentException;
 
 final readonly class ReturnLabelService
@@ -117,9 +118,38 @@ final readonly class ReturnLabelService
 
     private function assertValidShipment(ShipmentRow $shipment, ?AllowedServices $allowedServices): void
     {
-        $result = $this->validator->validate($shipment, $allowedServices);
+        $result = $this->validator->validate($shipment, $allowedServices)
+            ->merge($this->credentialMismatches($shipment));
+
         if ($result->isInvalid()) {
             throw new ShipmentValidationException($result);
         }
+    }
+
+    /**
+     * A row carries its own credentials, but it is sent to the endpoint of
+     * this service's profile: they must belong together. The messages name
+     * the field, never a credential value.
+     */
+    private function credentialMismatches(ShipmentRow $shipment): ValidationResult
+    {
+        $configuration = $this->client->configuration();
+        $result = new ValidationResult;
+
+        foreach ([
+            'ClientID' => [$shipment->ClientID, $configuration->clientId],
+            'OrgUnitID' => [$shipment->OrgUnitID, $configuration->orgUnitId],
+            'OrgUnitGuid' => [strtolower($shipment->OrgUnitGuid), strtolower($configuration->orgUnitGuid)],
+        ] as $field => [$supplied, $configured]) {
+            if (trim($supplied) !== trim($configured)) {
+                $result->add(
+                    'shipment.credentials_mismatch',
+                    $field,
+                    sprintf('%s of the shipment does not match the profile this service sends with. Build the row with factory() of this service.', $field),
+                );
+            }
+        }
+
+        return $result;
     }
 }
