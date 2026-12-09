@@ -63,7 +63,8 @@ class LaravelPostPlc
         return new self($configuration, $this->transport);
     }
 
-    public function getIdentifier(): string
+    /** Sent as CustomerProduct; null when no identifier is configured. */
+    public function getIdentifier(): ?string
     {
         return $this->configuration->identifier;
     }

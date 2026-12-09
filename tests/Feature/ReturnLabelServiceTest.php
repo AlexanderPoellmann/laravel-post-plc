@@ -30,7 +30,7 @@ it('creates a QR return through ImportShipmentAndGenerateBarcode', function (): 
         'code128' => 'base64-code128',
     ]);
     $client = new LaravelPostPlc(
-        new PlcConfiguration('test', '1', '2', 'guid', false, 'https://plc.invalid', 'https://sandbox.invalid'),
+        new PlcConfiguration('test', '1', '2', '00000000-0000-0000-0000-00000000000a', false, 'https://plc.invalid', 'https://sandbox.invalid'),
         $transport,
     );
     $shipment = (new ReturnShipmentFactory($client))->fromAddresses(
@@ -48,7 +48,7 @@ it('creates a QR return through ImportShipmentAndGenerateBarcode', function (): 
 it('rejects QR generation for a known international return product', function (): void {
     $transport = new FakePlcTransport;
     $client = new LaravelPostPlc(
-        new PlcConfiguration('test', '1', '2', 'guid', false, 'https://plc.invalid', 'https://sandbox.invalid'),
+        new PlcConfiguration('test', '1', '2', '00000000-0000-0000-0000-00000000000a', false, 'https://plc.invalid', 'https://sandbox.invalid'),
         $transport,
     );
     $shipment = (new ReturnShipmentFactory($client))->fromAddresses(

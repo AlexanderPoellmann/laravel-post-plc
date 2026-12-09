@@ -69,17 +69,18 @@ it('keeps the legacy services configuration as a fallback', function (): void {
     config()->set('post-plc.org_unit_guid', null);
     config()->set('post-plc.identifier', null);
     config()->set('post-plc.sandbox', null);
-    config()->set('services.post-plc.client-id', 'legacy-client');
-    config()->set('services.post-plc.org-unit-id', 'legacy-unit');
-    config()->set('services.post-plc.org-unit-guid', 'legacy-guid');
+    config()->set('services.post-plc.client-id', '423456');
+    config()->set('services.post-plc.org-unit-id', '854321');
+    config()->set('services.post-plc.org-unit-guid', '00000000-0000-0000-0000-000000000004');
     config()->set('services.post-plc.identifier', 'legacy-app');
     config()->set('services.post-plc.sandbox', true);
 
     $configuration = PlcConfiguration::fromConfig();
 
-    expect($configuration->clientId)->toBe('legacy-client')
-        ->and($configuration->orgUnitId)->toBe('legacy-unit')
-        ->and($configuration->orgUnitGuid)->toBe('legacy-guid')
+    expect($configuration->clientId)->toBe('423456')
+        ->and($configuration->orgUnitId)->toBe('854321')
+        ->and($configuration->orgUnitGuid)->toBe('00000000-0000-0000-0000-000000000004')
+        ->and($configuration->isConfigured())->toBeTrue()
         ->and($configuration->identifier)->toBe('legacy-app')
         ->and($configuration->sandbox)->toBeTrue()
         ->and($configuration->endpoint())->toBe('https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure');

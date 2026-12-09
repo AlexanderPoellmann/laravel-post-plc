@@ -11,7 +11,7 @@ use AlexanderPoellmann\LaravelPostPlc\Tests\Support\ShipmentFixtures;
 
 it('builds a domestic return by reversing the customer and return recipient roles', function (): void {
     $client = new LaravelPostPlc(
-        new PlcConfiguration('test', '1', '2', 'guid', false, 'https://plc.invalid', 'https://sandbox.invalid'),
+        new PlcConfiguration('test', '1', '2', '00000000-0000-0000-0000-00000000000a', false, 'https://plc.invalid', 'https://sandbox.invalid'),
         new FakePlcTransport,
     );
     $customer = ShipmentFixtures::address('AT', true);
@@ -22,12 +22,12 @@ it('builds a domestic return by reversing the customer and return recipient role
     expect($return->knownProduct())->toBe(PostProductCodes::Retourpaket)
         ->and($return->OUShipperAddress?->Name1)->toBe($customer->Name1)
         ->and($return->OURecipientAddress->Name1)->toBe($warehouse->Name1)
-        ->and($return->OrgUnitGuid)->toBe('guid');
+        ->and($return->OrgUnitGuid)->toBe('00000000-0000-0000-0000-00000000000a');
 });
 
 it('requires an explicit product for international returns', function (): void {
     $client = new LaravelPostPlc(
-        new PlcConfiguration('test', '1', '2', 'guid', false, 'https://plc.invalid', 'https://sandbox.invalid'),
+        new PlcConfiguration('test', '1', '2', '00000000-0000-0000-0000-00000000000a', false, 'https://plc.invalid', 'https://sandbox.invalid'),
         new FakePlcTransport,
     );
 

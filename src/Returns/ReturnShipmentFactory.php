@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlexanderPoellmann\LaravelPostPlc\Returns;
 
 use AlexanderPoellmann\LaravelPostPlc\Classes\Shipment;
+use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\AddressRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentRow;
@@ -16,6 +17,12 @@ use InvalidArgumentException;
 final readonly class ReturnShipmentFactory
 {
     public function __construct(private LaravelPostPlc $client) {}
+
+    /** A factory whose rows carry the credentials and identifier of this profile. */
+    public function forProfile(string|PlcConfiguration $profile): static
+    {
+        return new self($this->client->forProfile($profile));
+    }
 
     /** @param list<ColloRow|array<string, mixed>> $parcels */
     public function fromAddresses(

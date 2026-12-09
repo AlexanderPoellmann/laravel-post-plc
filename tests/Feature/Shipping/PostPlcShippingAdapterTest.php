@@ -452,19 +452,19 @@ it('recreates the adapter and client when the container scope changes', function
     $first = app(PostPlcShippingAdapter::class);
     $first->forProduct('10')->createShipment($this->shipment);
     app()->forgetScopedInstances();
-    config()->set('post-plc.client_id', 'new-account');
+    config()->set('post-plc.client_id', '323456');
     $second = app(PostPlcShippingAdapter::class);
     $second->forProduct('10')->createShipment($this->shipment);
 
     expect($second)->not->toBe($first)
         ->and(iterator_to_array(app()->tagged('shipping.adapters')))->toContain($second)
         ->and($this->transport->calls[0]['payload']['row']['ClientID'])->toBe('123456')
-        ->and($this->transport->calls[1]['payload']['row']['ClientID'])->toBe('new-account');
+        ->and($this->transport->calls[1]['payload']['row']['ClientID'])->toBe('323456');
 });
 
 it('uses the supplied profile for credentials and endpoint without changing the default account', function (): void {
     config()->set('post-plc.profiles.warehouse', [
-        'client_id' => 'warehouse-client', 'org_unit_id' => 'warehouse-unit', 'org_unit_guid' => 'warehouse-guid',
+        'client_id' => '523456', 'org_unit_id' => '954321', 'org_unit_guid' => '00000000-0000-0000-0000-000000000005',
         'identifier' => 'Warehouse', 'sandbox' => false,
         'endpoints' => ['production' => 'https://warehouse.example.test/plc'],
     ]);
@@ -475,7 +475,7 @@ it('uses the supplied profile for credentials and endpoint without changing the 
 
     expect($this->transport->calls[0]['location'])->toBe('https://warehouse.example.test/plc')
         ->and($this->transport->calls[0]['payload']['row'])->toMatchArray([
-            'ClientID' => 'warehouse-client', 'OrgUnitID' => 'warehouse-unit', 'OrgUnitGuid' => 'warehouse-guid', 'CustomerProduct' => 'Warehouse',
+            'ClientID' => '523456', 'OrgUnitID' => '954321', 'OrgUnitGuid' => '00000000-0000-0000-0000-000000000005', 'CustomerProduct' => 'Warehouse',
         ])
         ->and($this->transport->calls[1]['payload']['row']['ClientID'])->toBe('123456');
 });

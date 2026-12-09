@@ -35,7 +35,11 @@ class Shipment extends PlcBase
         $this->add('ClientID', $configuration->clientId);
         $this->add('OrgUnitID', $configuration->orgUnitId);
         $this->add('OrgUnitGuid', $configuration->orgUnitGuid);
-        $this->add('CustomerProduct', $configuration->identifier);
+
+        // Optional in Post's schema: without an identifier, no CustomerProduct is sent.
+        if ($configuration->identifier !== null) {
+            $this->add('CustomerProduct', $configuration->identifier);
+        }
     }
 
     public function withPrinter(

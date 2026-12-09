@@ -22,7 +22,7 @@ use Spatie\LaravelData\Data;
  * @method static string endpoint()
  * @method static PlcConfiguration configuration()
  * @method static \AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc forProfile(string|PlcConfiguration $profile)
- * @method static string getIdentifier()
+ * @method static null|string getIdentifier()
  * @method static string getClientId()
  * @method static string getOrgUnitId()
  * @method static string getOrgUnitGuid()

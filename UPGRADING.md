@@ -167,3 +167,44 @@ The adapter still returns one `TrackingNumber` per parcel. Its `value` is now Po
 ### WCF dispatcher faults are `Rejected`
 
 A SOAP fault whose `faultcode` is `DeserializationFailed`, `ActionNotSupported` or `InvalidMessage` in the namespace `http://schemas.microsoft.com/net/2005/12/windowscommunicationfoundation/dispatcher` used to be `PlcCallOutcome::Unknown`. Post's dispatcher raises these before the operation runs, so nothing was created: `PlcRequestException::$outcome` is now `Rejected` and `mayHaveCreatedShipment()` is `false`. The code is matched by namespace and local name, whatever its prefix. `InternalServiceFault` in the same namespace and SOAP `Server` faults stay `Unknown`.
+
+### Profiles no longer inherit credentials
+
+A profile in `post-plc.profiles` must define `client_id`, `org_unit_id` and `org_unit_guid` itself, all three non-empty. Before, a missing key was taken from the top-level settings, so a profile without `org_unit_guid` silently sent the default account's GUID with its own client ID, which Post rejects (`SN#10005`). Now such a profile throws `InvalidPlcConfiguration` when it is loaded:
+
+```text
+PLC profile [store-b] does not define org_unit_guid. A profile must define client_id, org_unit_id and org_unit_guid itself, all three non-empty: credentials are never taken from the top-level configuration.
+```
+
+Add the missing credentials to every profile. `identifier`, `sandbox` and `endpoints` still fall back to the top-level settings, and the top-level configuration still falls back to `services.post-plc.*`. An unknown profile throws `InvalidPlcConfiguration` (a subclass of the `InvalidArgumentException` thrown before).
+
+### Credential formats are validated
+
+`client_id` and `org_unit_id` must be digits only, from 1 to 2147483647 (`xs:int` in Post's schema), `org_unit_guid` a GUID (`ser:guid`, either case), and `identifier` at most 15 characters. A non-empty value with another format throws `InvalidPlcConfiguration` when the configuration is built, by `fromConfig()` or `new PlcConfiguration(...)`; the message names the key and the profile, not the value. Before, `SoapClient` sent a non-numeric ID as `0`. Empty top-level credentials are still allowed, and `isConfigured()` reports them. Check your `.env` for spaces, quotes or placeholders in `PLC_CLIENT_ID`, `PLC_ORG_UNIT_ID` and `PLC_ORG_UNIT_GUID`, and in every profile.
+
+### `identifier` no longer defaults to `app.name`
+
+`identifier` is sent as `CustomerProduct` ("Kunden System Information", at most 15 characters, optional). It is now read from the profile, then `post-plc.identifier` (`PLC_IDENTIFIER`), then `services.post-plc.identifier`; when none is set, `CustomerProduct` is not sent. Before, it fell back to `config('app.name')`, which fails Post's validation when the name is longer than 15 characters.
+
+- `LaravelPostPlc::getIdentifier()` and `PlcConfiguration::$identifier` are `?string`. Handle `null` where you read them.
+- The first parameter of `new PlcConfiguration(...)` is `?string $identifier`; an empty or blank string is stored as `null`.
+- If Post should keep receiving a `CustomerProduct`, set `PLC_IDENTIFIER` to a value of at most 15 characters, such as `Shop AT`.
+
+### The services have `forProfile()`
+
+`PostPlcShippingAdapter`, `AllowedServicesResolver`, `ReturnShipmentFactory` and `ReturnLabelService` have `forProfile(string|PlcConfiguration $profile)`, which returns a new instance for that profile. The container-resolved services always use the default account, so a row built for another profile and sent through `app(ReturnLabelService::class)` went to the default account's endpoint. Replace the manual construction:
+
+```php
+// Before
+$client = app(LaravelPostPlc::class)->forProfile('store-b');
+$adapter = new PostPlcShippingAdapter($client);
+$returns = new ReturnLabelService($client, app(ShipmentValidator::class));
+$row = (new ReturnShipmentFactory($client))->fromAddresses($customer, $warehouse);
+
+// Now
+$adapter = app(PostPlcShippingAdapter::class)->forProfile('store-b');
+$returns = app(ReturnLabelService::class)->forProfile('store-b');
+$row = $returns->factory()->fromAddresses($customer, $warehouse);
+```
+
+The manual construction keeps working. `ReturnLabelService::factory()` is new: it builds rows with the credentials of the profile the service sends to.

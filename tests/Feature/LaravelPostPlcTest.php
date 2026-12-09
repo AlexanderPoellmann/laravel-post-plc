@@ -118,7 +118,7 @@ it('uses the selected endpoint and preserves false and zero in SOAP payloads', f
         identifier: 'test',
         clientId: '1',
         orgUnitId: '2',
-        orgUnitGuid: 'guid',
+        orgUnitGuid: '00000000-0000-0000-0000-00000000000a',
         sandbox: $sandbox,
         productionEndpoint: 'https://production.invalid',
         sandboxEndpoint: 'https://sandbox.invalid',
@@ -265,7 +265,12 @@ it('accepts a service address without /secure, for example behind a proxy', func
 });
 
 it('rejects a profile endpoint that is a WSDL address', function (): void {
-    config()->set('post-plc.profiles.store-b', ['endpoints' => ['production' => 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl']]);
+    config()->set('post-plc.profiles.store-b', [
+        'client_id' => '223456',
+        'org_unit_id' => '754321',
+        'org_unit_guid' => '00000000-0000-0000-0000-000000000002',
+        'endpoints' => ['production' => 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl'],
+    ]);
 
     expect(fn () => PlcConfiguration::fromConfig('store-b'))->toThrow(
         InvalidPlcConfiguration::class,

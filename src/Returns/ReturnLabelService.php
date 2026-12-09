@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\Returns;
 
+use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentAndGenerateBarcodeResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentRow;
@@ -21,10 +22,30 @@ use InvalidArgumentException;
 
 final readonly class ReturnLabelService
 {
+    private ReturnShipmentFactory $factory;
+
     public function __construct(
         private LaravelPostPlc $client,
         private ShipmentValidator $validator,
-    ) {}
+    ) {
+        $this->factory = new ReturnShipmentFactory($client);
+    }
+
+    /**
+     * A service that sends with this profile's credentials, to its endpoint.
+     * Its factory() switches with it, so the rows it builds and the endpoint
+     * they are sent to come from the same profile.
+     */
+    public function forProfile(string|PlcConfiguration $profile): static
+    {
+        return new self($this->client->forProfile($profile), $this->validator);
+    }
+
+    /** Builds return rows with the credentials of the profile this service sends to. */
+    public function factory(): ReturnShipmentFactory
+    {
+        return $this->factory;
+    }
 
     /**
      * @throws ShipmentValidationException before contacting Post

@@ -6,6 +6,7 @@ namespace AlexanderPoellmann\LaravelPostPlc\Shipping;
 
 use AlexanderPoellmann\LaravelPostPlc\Classes\Collo;
 use AlexanderPoellmann\LaravelPostPlc\Classes\Shipment as PostShipment;
+use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\AddressRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentResult;
@@ -61,6 +62,23 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
     public function carrier(): string
     {
         return 'post-plc';
+    }
+
+    /**
+     * An adapter that sends with this profile's credentials, to its endpoint.
+     * The product, printer settings and validator are kept.
+     */
+    public function forProfile(string|PlcConfiguration $profile): static
+    {
+        return new self(
+            $this->client->forProfile($profile),
+            $this->product,
+            $this->printerLanguage,
+            $this->labelSize,
+            $this->paperLayout,
+            $this->encoding,
+            $this->validator,
+        );
     }
 
     public function forProduct(PostProductCodes|ProductCode|string $product): self

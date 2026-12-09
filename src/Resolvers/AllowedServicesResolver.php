@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\Resolvers;
 
+use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\Requests\GetAllowedServicesForCountryRequest;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentRow;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
@@ -18,6 +19,15 @@ final readonly class AllowedServicesResolver
         private LaravelPostPlc $client,
         private ?CacheRepository $cache = null,
     ) {}
+
+    /**
+     * A resolver that asks Post with this profile's credentials, at its
+     * endpoint. Its cache entries are kept apart by the profile's cacheIdentity().
+     */
+    public function forProfile(string|PlcConfiguration $profile): static
+    {
+        return new self($this->client->forProfile($profile), $this->cache);
+    }
 
     /** @param string|list<string> $countries */
     public function forCountries(string|array $countries, bool $fresh = false): AllowedServices

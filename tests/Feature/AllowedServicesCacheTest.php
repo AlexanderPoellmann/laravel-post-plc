@@ -22,7 +22,7 @@ it('caches allowed services per account and country and supports a fresh lookup'
         ],
     ]);
     $client = new LaravelPostPlc(
-        new PlcConfiguration('test', '123', '456', 'guid', false, 'https://plc.invalid', 'https://sandbox.invalid'),
+        new PlcConfiguration('test', '123', '456', '00000000-0000-0000-0000-00000000000a', false, 'https://plc.invalid', 'https://sandbox.invalid'),
         $transport,
     );
     $resolver = new AllowedServicesResolver($client, new Repository(new ArrayStore));
@@ -49,7 +49,7 @@ it('shares normalized country lookups and supports explicit invalidation', funct
 it('isolates cached capabilities by account and endpoint', function (): void {
     $cache = new Repository(new ArrayStore);
     $transport = new FakePlcTransport(['CarrierServiceRow' => ['ThirdPartyID' => '28', 'Contract' => false]]);
-    foreach ([['one', false], ['two', false], ['one', true]] as [$guid, $sandbox]) {
+    foreach ([['00000000-0000-0000-0000-0000000000a1', false], ['00000000-0000-0000-0000-0000000000a2', false], ['00000000-0000-0000-0000-0000000000a1', true]] as [$guid, $sandbox]) {
         $client = new LaravelPostPlc(new PlcConfiguration('test', '1', '2', $guid, $sandbox, 'https://plc.invalid', 'https://sandbox.invalid'), $transport);
         (new AllowedServicesResolver($client, $cache))->forCountries('AT');
     }

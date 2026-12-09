@@ -20,7 +20,7 @@ use AlexanderPoellmann\LaravelPostPlc\Support\PayloadNormalizer;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\ShipmentFixtures;
 
 it('serializes v2 shipment fields with exact PLC wire names', function (): void {
-    $configuration = new PlcConfiguration('test', '1', '2', 'guid', false, 'https://plc.invalid', 'https://sandbox.invalid');
+    $configuration = new PlcConfiguration('test', '1', '2', '00000000-0000-0000-0000-00000000000a', false, 'https://plc.invalid', 'https://sandbox.invalid');
     $recipient = (new Address)
         ->name('Recipient')
         ->street('Rochusmarkt 1')
@@ -49,9 +49,9 @@ it('serializes v2 shipment fields with exact PLC wire names', function (): void 
 
     $payload = PayloadNormalizer::request($shipment);
 
-    expect($payload)->toHaveKey('OrgUnitGuid', 'guid')
+    expect($payload)->toHaveKey('OrgUnitGuid', '00000000-0000-0000-0000-00000000000a')
         ->and($payload)->not->toHaveKey('OrgUnitGUID')
-        ->and($shipment->toArray())->toHaveKey('OrgUnitGuid', 'guid')
+        ->and($shipment->toArray())->toHaveKey('OrgUnitGuid', '00000000-0000-0000-0000-00000000000a')
         ->and($shipment->toArray())->not->toHaveKey('OrgUnitGUID')
         ->and($payload['OUImporterAddress']['CustomsDutyAccountNumber'])->toBe('DUTY-1')
         ->and($payload['RefBarcodeType'])->toBe('C')
@@ -96,12 +96,12 @@ it('serializes unknown shipment and feature codes without enum coercion', functi
 
 it('serializes groupage requests with canonical product codes and row envelopes', function (): void {
     $request = new BuildGroupageShipmentRequest(
-        '1', '2', 'guid',
+        '1', '2', '00000000-0000-0000-0000-00000000000a',
         new ShipmentGroupageBuildingRow('DE', '4', ['TRACK-1', 'TRACK-2']),
     );
 
     expect(PayloadNormalizer::request($request))->toBe([
-        'clientID' => '1', 'orgUnitID' => '2', 'orgUnitGuid' => 'guid',
+        'clientID' => '1', 'orgUnitID' => '2', 'orgUnitGuid' => '00000000-0000-0000-0000-00000000000a',
         'row' => ['DestinationCountryID' => 'DE', 'DeliveryServiceThirdPartyID' => '04', 'ColloIdentCodeList' => ['TRACK-1', 'TRACK-2']],
     ]);
 });

@@ -33,9 +33,11 @@ Configure the default PLC account in `.env`:
 PLC_CLIENT_ID=
 PLC_ORG_UNIT_ID=
 PLC_ORG_UNIT_GUID=
-PLC_IDENTIFIER="My Application"
+PLC_IDENTIFIER="Shop AT"
 PLC_SANDBOX=true
 ```
+
+`PLC_CLIENT_ID` and `PLC_ORG_UNIT_ID` are whole numbers and `PLC_ORG_UNIT_GUID` is a GUID, as Post's schema declares them; a value with another format throws `InvalidPlcConfiguration` when the configuration loads (see [Multiple PLC accounts / profiles](#multiple-plc-accounts--profiles)). `PLC_IDENTIFIER` is optional (see below).
 
 The legacy `services.post-plc` configuration remains supported as a fallback.
 
@@ -129,7 +131,7 @@ foreach (app()->tagged('shipping.adapters') as $carrier) {
 }
 ```
 
-The tagged Post adapter still needs `forProduct()` before use. For a named PLC account, construct it with `new PostPlcShippingAdapter(app(\AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc::class)->forProfile('store-b'))`.
+The tagged Post adapter still needs `forProduct()` before use. For a named PLC account, use `app(PostPlcShippingAdapter::class)->forProfile('store-b')` (see [Multiple PLC accounts / profiles](#multiple-plc-accounts--profiles)).
 
 The Post adapter does not implement `DownloadsLabels` because it returns label contents directly, or `CancelsShipments` because native PLC cancellation needs the shipment `Number` and potentially all collo codes. Tracking, standalone label creation and pickup scheduling remain outside the shared capability API.
 
@@ -377,21 +379,48 @@ The top-level configuration still represents the default account. Multi-store or
 ],
 ```
 
+**A profile defines its credentials itself, all three.** `client_id`, `org_unit_id` and `org_unit_guid` must be set and non-empty in the profile; they are never taken from the top-level settings or from `services.post-plc`. A profile without one of them throws `InvalidPlcConfiguration` when it is loaded, naming the profile and the missing keys, for example `PLC profile [store-b] does not define org_unit_guid.` A profile that silently used the default account's GUID with its own client ID would be rejected by Post (`SN#10005`). `identifier`, `sandbox` and `endpoints` may be left out of a profile; they then come from the top-level settings:
+
+| Key | Profile | Top level | Legacy | Otherwise |
+|---|---|---|---|---|
+| `client_id`, `org_unit_id`, `org_unit_guid` | required | – | – | `InvalidPlcConfiguration` |
+| `identifier` | `identifier` | `post-plc.identifier` | `services.post-plc.identifier` | `null` |
+| `sandbox` | `sandbox` | `post-plc.sandbox` | `services.post-plc.sandbox` | `false` |
+| `endpoints.production`, `endpoints.sandbox` | `endpoints.*` | `post-plc.endpoints.*` | – | Post's service addresses |
+
+The top-level configuration (no profile) reads `client_id`, `org_unit_id` and `org_unit_guid` from `post-plc.*`, falling back to `services.post-plc.client-id`, `org-unit-id` and `org-unit-guid`. Empty top-level credentials are allowed: `isConfigured()` is then `false`, and `assertConfigured()` throws.
+
+**Formats.** Every configuration, top-level or profile, is checked when it is built:
+
+| Key | Format (PLC schema) |
+|---|---|
+| `client_id`, `org_unit_id` | `xs:int`, positive: digits only, 1 to 2147483647 |
+| `org_unit_guid` | `ser:guid`: hexadecimal digits in groups of 8-4-4-4-12, either case |
+| `identifier` | at most 15 characters |
+
+A malformed non-empty value throws `InvalidPlcConfiguration` naming the key and the profile (or the top-level configuration), never the value. Without this check, `SoapClient` would send a non-numeric ID as `0`.
+
+**`identifier` is optional.** It is sent as `CustomerProduct`, which Post's workbook calls "Kunden System Information" (for example `ERP SYS XXX V3.35`), at most 15 characters. When no identifier is configured, `CustomerProduct` is not sent and `getIdentifier()` returns `null`. The application name is not used as a default.
+
+**Services for a profile.** The client and every service have `forProfile(string|PlcConfiguration $profile)`. It returns a new instance whose client sends with the profile's credentials to the profile's endpoint; the instance it is called on is not changed:
+
 ```php
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
+use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServicesResolver;
+use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnLabelService;
+use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnShipmentFactory;
+use AlexanderPoellmann\LaravelPostPlc\Shipping\PostPlcShippingAdapter;
 
 $client = app(LaravelPostPlc::class)->forProfile('store-b');
+$adapter = app(PostPlcShippingAdapter::class)->forProfile('store-b')->forProduct('10');
+$capabilities = app(AllowedServicesResolver::class)->forProfile('store-b');
+$factory = app(ReturnShipmentFactory::class)->forProfile('store-b');
+$returns = app(ReturnLabelService::class)->forProfile('store-b');
+
+$returns->createLabel($returns->factory()->fromAddresses($customer, $warehouse));
 ```
 
-The returned client has independent credentials and response state while reusing the configured transport.
-
-Use that client when constructing profile-specific helpers:
-
-```php
-$factory = new ReturnShipmentFactory($client);
-$labels = new ReturnLabelService($client, app(ShipmentValidator::class));
-$capabilities = new AllowedServicesResolver($client, app(\Illuminate\Contracts\Cache\Repository::class));
-```
+The returned client has independent credentials and response state while reusing the configured transport. The adapter keeps its product and printer settings. `AllowedServicesResolver` caches the services of each profile separately (by endpoint and credentials). `ReturnLabelService::factory()` switches with the service, so a row built with it carries the same profile's credentials as the endpoint it is sent to. The container-resolved services use the default account: a row built for `store-b` and sent through `app(ReturnLabelService::class)` would go to the default account's endpoint, and Post would reject it, so build and send it with the same profile.
 
 `default_profile` selects the profile used by container-resolved services. Merchant policy preferences are tried in order: the destination country, `*`, then `fallback_product`; unavailable or disabled candidates are skipped.
 

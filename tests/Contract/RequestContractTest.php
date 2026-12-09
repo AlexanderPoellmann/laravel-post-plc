@@ -270,6 +270,33 @@ it('notices a body that breaks the schema', function (): void {
     expect(WireContract::schemaErrors($body))->not->toBe([]);
 });
 
+it('sends no CustomerProduct when no identifier is configured', function (): void {
+    config()->set('app.name', 'A Laravel application name');
+    config()->set('post-plc.identifier', null);
+    config()->set('services.post-plc.identifier', null);
+
+    $shipment = ContractData::minimalShipment();
+    ['body' => $body] = sendThroughContractClient(ServiceMethods::ImportShipment, $shipment, true);
+    $xpath = new DOMXPath($body);
+    $xpath->registerNamespace('p', 'http://post.ondot.at');
+
+    expect($shipment->CustomerProduct)->toBeNull()
+        ->and(PayloadNormalizer::request($shipment))->not->toHaveKey('CustomerProduct')
+        ->and($xpath->query('//p:CustomerProduct')?->length)->toBe(0)
+        ->and($xpath->evaluate('string(//p:row/p:ClientID)'))->toBe('123456')
+        ->and(WireContract::schemaErrors($body))->toBe([]);
+});
+
+it('sends the configured identifier as CustomerProduct', function (): void {
+    config()->set('post-plc.identifier', 'Shop AT');
+
+    ['body' => $body] = sendThroughContractClient(ServiceMethods::ImportShipment, ContractData::minimalShipment(), true);
+    $xpath = new DOMXPath($body);
+    $xpath->registerNamespace('p', 'http://post.ondot.at');
+
+    expect($xpath->evaluate('string(//p:row/p:CustomerProduct)'))->toBe('Shop AT');
+});
+
 it('sends dates as xs:dateTime in Austrian local time without an offset', function (): void {
     ['body' => $body] = sendThroughContractClient(ServiceMethods::ImportShipment, ContractData::fullShipment(), true);
     $xpath = new DOMXPath($body);
