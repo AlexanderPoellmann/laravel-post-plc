@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ns1="http://post.ondot.at" xmlns:ns2="http://schemas.microsoft.com/2003/10/Serialization/Arrays"><SOAP-ENV:Body><ns1:GetAllowedServicesForCountry><ns1:clientID>123456</ns1:clientID><ns1:orgUnitID>654321</ns1:orgUnitID><ns1:orgUnitGuid>00000000-0000-0000-0000-000000000001</ns1:orgUnitGuid><ns1:countryList><ns2:string>AT</ns2:string></ns1:countryList></ns1:GetAllowedServicesForCountry></SOAP-ENV:Body></SOAP-ENV:Envelope>
