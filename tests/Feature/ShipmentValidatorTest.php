@@ -8,6 +8,7 @@ use AlexanderPoellmann\LaravelPostPlc\Classes\Shipment;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloArticleRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\FeatureRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentDocumentEntry;
+use AlexanderPoellmann\LaravelPostPlc\Enums\CustomsOptions;
 use AlexanderPoellmann\LaravelPostPlc\Enums\DocumentTypes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\Units;
@@ -265,3 +266,86 @@ it('still requires a start when the shipping window has an end', function (): vo
         ['shipment.shipping_window', 'ShippingDateTimeFrom'],
     ]);
 });
+
+it('requires ArticleName and CustomsOptionID on every article of a request', function (string $country): void {
+    $article = static fn (?string $name, ?CustomsOptions $option): ColloArticleRow => new ColloArticleRow(
+        ArticleNumber: null,
+        ArticleName: $name,
+        Quantity: 1,
+        UnitID: Units::Stueck,
+        HSTariffNumber: '610910',
+        CountryOfOriginID: 'AT',
+        ValueOfGoodsPerUnit: 20.0,
+        CurrencyID: 'EUR',
+        ConsumerUnitNetWeight: 0.2,
+        CustomsOptionID: $option,
+    );
+
+    $shipment = (new Shipment)
+        ->using($country === 'AT' ? PostProductCodes::PaketOesterreich : PostProductCodes::PaketPremiumInternational)
+        ->from(ShipmentFixtures::address('AT', true))
+        ->to(ShipmentFixtures::address($country, true))
+        ->parcels([
+            (new Collo)->weight(1)->articles([
+                $article('Complete', CustomsOptions::VerkaufVonWaren),
+                $article(null, CustomsOptions::VerkaufVonWaren),
+                $article('No customs option', null),
+            ])->get(),
+        ])
+        ->get();
+
+    $errors = array_map(
+        static fn ($error): array => [$error->code, $error->path, $error->message],
+        array_values(array_filter(app(ShipmentValidator::class)->validate($shipment)->errors(), static fn ($error): bool => $error->code === 'article.required')),
+    );
+
+    expect($errors)->toBe([
+        ['article.required', 'ColloList.0.ColloArticleList.1.ArticleName', 'ArticleName is required.'],
+        ['article.required', 'ColloList.0.ColloArticleList.2.CustomsOptionID', 'CustomsOptionID is required.'],
+    ]);
+})->with([
+    'domestic' => ['AT'],
+    'customs' => ['CH'],
+]);
+
+it('reports a missing ArticleName of a customs article once', function (): void {
+    $shipment = (new Shipment)
+        ->using(PostProductCodes::PaketPremiumInternational)
+        ->from(ShipmentFixtures::address('AT', true))
+        ->to(ShipmentFixtures::address('CH', true))
+        ->parcels([
+            (new Collo)->weight(1)->articles([
+                ColloArticleRow::from(['ArticleName' => null, 'CustomsOptionID' => CustomsOptions::Dokumente->value]),
+            ])->get(),
+        ])
+        ->get();
+
+    $paths = array_map(static fn ($error): string => $error->code.' '.$error->path, app(ShipmentValidator::class)->validate($shipment)->errors());
+
+    expect($paths)->toBe(['article.required ColloList.0.ColloArticleList.0.ArticleName']);
+});
+
+it('still reports a blank ArticleName of a customs article', function (): void {
+    $shipment = (new Shipment)
+        ->using(PostProductCodes::PaketPremiumInternational)
+        ->from(ShipmentFixtures::address('AT', true))
+        ->to(ShipmentFixtures::address('CH', true))
+        ->parcels([(new Collo)->weight(1)->articles([ColloArticleRow::documents(' ')])->get()])
+        ->get();
+
+    expect(app(ShipmentValidator::class)->validate($shipment)->has('feature.value_required'))->toBeTrue();
+});
+
+it('validates the shared shipment reference', function (?string $reference, array $errors): void {
+    $result = app(ShipmentValidator::class)->validateReference($reference);
+
+    expect(array_map(static fn ($error): array => [$error->code, $error->path], $result->errors()))->toBe($errors);
+})->with([
+    'missing' => [null, [['shipment.reference_required', 'reference']]],
+    'empty' => ['', [['shipment.reference_required', 'reference']]],
+    'blank' => [" \t ", [['shipment.reference_required', 'reference']]],
+    '1 character' => ['A', []],
+    '50 characters' => [str_repeat('x', 50), []],
+    '50 multibyte characters' => [str_repeat('ü', 50), []],
+    '51 characters' => [str_repeat('x', 51), [['shipment.reference_length', 'reference']]],
+]);

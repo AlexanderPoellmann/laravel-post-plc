@@ -10,7 +10,7 @@ use AlexanderPoellmann\LaravelPostPlc\Classes\Shipment;
 use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\AddressRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloArticleRow;
-use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloCode;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloCodeRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\FeatureRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentDocumentEntry;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ShipmentRow;
@@ -106,9 +106,9 @@ final class ContractData
                     ->width(30)
                     ->height(20)
                     ->codes([
-                        new ColloCode('1000000000000000000001', 213, 'OEPAG-DEF'),
-                        new ColloCode('CC000000001AT', 1, 'OEPAG-DEF'),
-                        new ColloCode('REF-COLLO-0001', 900),
+                        new ColloCodeRow('1000000000000000000001', 213, 'OEPAG-DEF'),
+                        new ColloCodeRow('CC000000001AT', 1, 'OEPAG-DEF'),
+                        new ColloCodeRow('REF-COLLO-0001', 900),
                     ])
                     ->articles([
                         new ColloArticleRow(
@@ -134,8 +134,8 @@ final class ContractData
                     ->width(20)
                     ->height(10)
                     ->codes([
-                        new ColloCode('1000000000000000000002', 213, 'OEPAG-DEF'),
-                        new ColloCode('CC000000002AT', 1),
+                        new ColloCodeRow('1000000000000000000002', 213, 'OEPAG-DEF'),
+                        new ColloCodeRow('CC000000002AT', 1),
                     ])
                     ->articles([
                         ColloArticleRow::goods('Zweiter Musterartikel', 1, Units::Stueck, 95030000, 'de', 5.5, 'eur', 0.2, articleNumber: 'ART-0003'),

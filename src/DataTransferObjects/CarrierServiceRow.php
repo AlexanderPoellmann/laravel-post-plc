@@ -13,10 +13,10 @@ use Spatie\LaravelData\DataCollection;
 class CarrierServiceRow extends Data
 {
     public function __construct(
-        public readonly string $ThirdPartyID,
-        public readonly string $Name,
+        public readonly ?string $ThirdPartyID,
+        public readonly ?string $Name,
         public readonly bool $Contract,
-        public readonly int $OrderID,
+        public readonly ?int $OrderID,
         #[WithCast(SoapCollectionCast::class, 'AdditionalInformationResult')]
         #[DataCollectionOf(AdditionalInformationResult::class)]
         public readonly ?DataCollection $FeatureList,

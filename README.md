@@ -66,7 +66,7 @@ The legacy `services.post-plc` configuration remains supported as a fallback.
 
 ## Shared shipping contracts
 
-`PostPlcShippingAdapter` implements `Carrier` and `CreatesShipments` from `alexanderpoellmann/shipping-contracts`. Its carrier identifier is `post-plc`. Select the Austrian Post product on the adapter; the shared shipment contains only addresses, parcels, an optional reference and an optional shipping date.
+`PostPlcShippingAdapter` implements `Carrier` and `CreatesShipments` from `alexanderpoellmann/shipping-contracts`. Its carrier identifier is `post-plc`. Select the Austrian Post product on the adapter; the shared shipment contains only addresses, parcels, a reference and an optional shipping date. The adapter requires the reference (see below).
 
 ```php
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
@@ -86,7 +86,8 @@ $result = $adapter->createShipment(new Shipment(
 ));
 
 foreach ($result->trackingNumbers as $trackingNumber) {
-    $trackingNumber->value; // String, preserving leading zeros.
+    $trackingNumber->value;   // Post's parcel number, preserving leading zeros.
+    $trackingNumber->aliases; // The parcel's other codes, e.g. a partner carrier's code.
 }
 
 foreach ($result->labels as $label) {
@@ -110,9 +111,13 @@ $thermal = $adapter->withPrinter(
 );
 ```
 
-The adapter supports PDF, ZPL2, PDFZPL2 and None through `ImportShipment`. JPEG, GIF and PNG require the native `ImportShipmentReturnImage` workflow and are rejected by this adapter. PDF is decoded from PLC's base64 response; ZPL remains raw text. A combined response returns both documents. The first nonblank collo code for each returned parcel becomes its tracking number; additional carrier codes remain available through the native response DTO. Documents are associated with a tracking number only when the response contains exactly one parcel and one usable code.
+The adapter supports PDF, ZPL2, PDFZPL2 and None through `ImportShipment`. JPEG, GIF and PNG require the native `ImportShipmentReturnImage` workflow and are rejected by this adapter. PDF is decoded from PLC's base64 response; ZPL remains raw text. A combined response returns both documents.
 
-Weights are converted from grams to kilograms. Dimensions are rounded up from millimeters to whole centimeters. The shared reference maps to both PLC `Number` and `OUShipperReference1`, so it must satisfy the 50-character `Number` limit. The shipping date maps to `ShippingDateTimeFrom`, converted to Austrian local time and sent without an offset: a shipping date of `2026-09-25 10:30:00 UTC` is sent as `2026-09-25T12:30:00` (see [Dates and time zone](#dates-and-time-zone)).
+The adapter returns one `TrackingNumber` per parcel that has at least one collo code. Its `value` is Post's own parcel number, the code with `NumberTypeID` `213`, which is the barcode on Post's domestic labels. Every other non-empty code of the same parcel is in `aliases`, in the order of Post's answer. For example, Post's answer for product 45 to Germany lists the partner's parcel code (`NumberTypeID` `122201`, printed as the main barcode of the partner network) before Post's `213` code: the `213` code is the `value` and the partner's code is the alias. A parcel without a `213` code gets its first non-empty code as the `value` and the rest as aliases. Parcels without codes get no tracking number. Documents are associated with a tracking number only when the response contains exactly one parcel and one tracking number.
+
+Weights are converted from grams to kilograms. Dimensions are rounded up from millimeters to whole centimeters. The shipping date maps to `ShippingDateTimeFrom`, converted to Austrian local time and sent without an offset: a shipping date of `2026-09-25 10:30:00 UTC` is sent as `2026-09-25T12:30:00` (see [Dates and time zone](#dates-and-time-zone)).
+
+**The adapter requires `Shipment::$reference`.** Post's answer to `ImportShipment` carries no shipment number, and `CancelShipments` needs the `Number` the shipment was sent with, so the reference is the only handle for cancelling a shipment or looking it up in PLC later. The adapter sends it as both `Number` and `OUShipperReference1`. A missing or blank reference throws `ShipmentValidationException` with the code `shipment.reference_required`, and a reference of more than 50 characters (the limit of `Number`) with `shipment.reference_length`, before anything is sent. `ShipmentValidator::validateReference()` runs the same check on its own. PLC does not enforce unique numbers (see [Errors and recovery](#errors-and-recovery)), so use a reference that is unique in your application, such as an order or delivery ID.
 
 The adapter runs `ShipmentValidator` before sending and throws `ShipmentValidationException` for invalid PLC input. A missing product throws `LogicException`; invalid product or printer configuration throws `InvalidArgumentException`. PLC error responses and failed calls throw `PlcRequestException`, whose `outcome` says whether the shipment may exist. When Post created the shipment but the answer cannot be read (for example invalid PDF encoding), the adapter throws `PlcResponseException`; see [Errors and recovery](#errors-and-recovery). Creation is not automatically retried. Use the native shipment API below for customs articles, additional services, return settings and other PLC fields that the shared shipment cannot express.
 
@@ -409,9 +414,30 @@ The current service enum contains every operation documented by PLC API v2.0:
 - `BuildGroupageShipment`
 - `CompleteGroupageShipment`
 
-Typed DTOs are provided for groupage rows/requests, pickup orders and the image/force shipment responses. The old `ImportPickupOrder` enum/request remains available only for source compatibility with earlier package versions; new integrations should use `ImportPickupOrderBusiness`.
+Typed DTOs are provided for groupage rows/requests and pickup orders. The old `ImportPickupOrder` enum/request remains available only for source compatibility with earlier package versions; new integrations should use `ImportPickupOrderBusiness`.
 
-Response DTOs accept SOAP collection wrappers with one or multiple parcels, tracking codes and images. `toArray()` preserves the raw response structure. Printer languages include `PDF`, `ZPL2`, `JPEG`, `GIF`, `PNG`, `PDFZPL2` and `None`.
+`toObject()` hydrates the answer of every operation into a DTO named after the XSD response, in `AlexanderPoellmann\LaravelPostPlc\DataTransferObjects`:
+
+| Operation | `toObject()` returns | Its properties |
+|---|---|---|
+| `ImportShipment` | `ImportShipmentResult` | `ImportShipmentResult` (list of `ColloRow`), `zplLabelData`, `pdfData`, `shipmentDocuments`, `errorCode`, `errorMessage` |
+| `ImportShipmentAndGenerateBarcode` | `ImportShipmentAndGenerateBarcodeResult` | as above, plus `qrCode`, `code128` |
+| `ImportShipmentReturnImage` | `ImportShipmentReturnImageResult` | `ImportShipmentReturnImageResult` (list of `ColloRow`), `imageData` (list of strings), `shipmentDocuments`, `errorCode`, `errorMessage` |
+| `ImportShipmentForce` | `ImportShipmentForceResult` | as `ImportShipmentResult` |
+| `ImportAddress` | `ImportAddressResult` | `errorCode`, `errorMessage` |
+| `PerformEndOfDay` | `PerformEndOfDayResult` | `PerformEndOfDayResult`, `errorCode`, `errorMessage` |
+| `PerformEndOfDaySelect` | `PerformEndOfDaySelectResult` | `PerformEndOfDaySelectResult`, `errorList` (list of `ErrorRow`) |
+| `CancelShipments` | `CancelShipmentsResult` | `CancelShipmentsResult` (list of `CancelShipmentResult`) |
+| `GetAllowedServicesForCountry` | `GetAllowedServicesForCountryResult` | `GetAllowedServicesForCountryResult` (list of `CarrierServiceRow`), `errorCode`, `errorMessage` |
+| `GetAvailableTimeWindowsForPickupOrder` | `GetAvailableTimeWindowsForPickupOrderResult` | `GetAvailableTimeWindowsForPickupOrderResult` (list of `PickupDateTimeWindowRow`), `errorCode`, `errorMessage` |
+| `ImportPickupOrderBusiness` | `ImportPickupOrderBusinessResult` | `ImportPickupOrderBusinessResult`, `errorCode`, `errorMessage` |
+| `CancelPickupOrder` | `CancelPickupOrderResult` | `errorCode`, `errorMessage` |
+| `BuildGroupageShipment` | `BuildGroupageShipmentResult` | `errorCode`, `errorMessage` |
+| `CompleteGroupageShipment` | `CompleteGroupageShipmentResult` | `CompleteGroupageShipmentResult` (one `ColloRow`), `labelData`, `errorCode`, `errorMessage` |
+
+Only the deprecated `ImportPickupOrder` has no DTO; `toObject()` throws `LogicException` for it.
+
+Response DTOs accept SOAP collection wrappers with one or multiple parcels, tracking codes and images. Their properties are nullable wherever the schema lets Post send nil, so for example `ColloCodeRow::$OUCarrierThirdPartyID` is `null` on Post's real codes. `xs:decimal` values (`Weight`, `Quantity`, `ValueOfGoodsPerUnit`, `ConsumerUnitNetWeight`), which `SoapClient` returns as strings such as `"1.2000"`, are read as numbers; a value that is not a decimal fails hydration. `toArray()` preserves the raw response structure. Printer languages include `PDF`, `ZPL2`, `JPEG`, `GIF`, `PNG`, `PDFZPL2` and `None`.
 
 ## Customs and importer data
 
@@ -445,9 +471,10 @@ A PLC call that does not succeed throws one of two exceptions. `PlcRequestExcept
 | Exception | Outcome | What happened | What to do |
 |---|---|---|---|
 | `PlcRequestException` | `PlcCallOutcome::NotSent` | Post never received a complete request: the WSDL could not be loaded, `SoapClient` refused the request before sending it, or no connection could be made (connection refused, connect timeout, TLS handshake, invalid address). | Send it again. Nothing was carried out. |
-| `PlcRequestException` | `PlcCallOutcome::Rejected` | Post answered and did not carry out the request: an `errorCode` without tracking codes or shipment documents, a SOAP `Client` fault, or HTTP 401, 403, 404, 405 or 415. | Fix the cause (`errorCode`, `errorMessage`), then send it again. |
-| `PlcRequestException` | `PlcCallOutcome::Unknown` | Post may have carried out the request: the connection broke or timed out after the request was sent, HTTP 408, 429 or 5xx, a SOAP `Server` fault, an answer that could not be decoded (for operations that create no shipment), or an `errorCode` that comes together with tracking codes or shipment documents. | **Look the shipment up in PLC before sending it again.** Sending it blindly can create a duplicate. |
-| `PlcResponseException` | | Post answered a shipment-creating request (`ImportShipment`, `ImportShipmentAndGenerateBarcode`, `ImportShipmentReturnImage`, `ImportShipmentForce`, `CompleteGroupageShipment`), but the answer could not be decoded or turned into DTOs or labels. The shipment exists. | **Do not retry.** A retry creates a duplicate shipment. Recover the result from the exception. |
+| `PlcRequestException` | `PlcCallOutcome::Rejected` | Post answered and did not carry out the request: an `errorCode` without tracking codes or shipment documents, a SOAP `Client` fault, a fault of WCF's dispatcher for a message that never reached the operation (`DeserializationFailed`, `ActionNotSupported` or `InvalidMessage` in the namespace `http://schemas.microsoft.com/net/2005/12/windowscommunicationfoundation/dispatcher`), or HTTP 401, 403, 404, 405 or 415. | Fix the cause (`errorCode`, `errorMessage`), then send it again. A rejected import can still leave an error record in PLC; see [Error answers and error records](#error-answers-and-error-records). |
+| `PlcRequestException` | `PlcCallOutcome::Unknown` | Post may have carried out the request: the connection broke or timed out after the request was sent, HTTP 408, 429 or 5xx, a SOAP `Server` fault or another fault (including WCF's `InternalServiceFault`), an answer that could not be decoded (for operations that create no shipment), or an `errorCode` that comes together with tracking codes or shipment documents. | **Look the shipment up in PLC before sending it again.** Sending it blindly can create a duplicate. |
+| `PlcResponseException` | | Post answered a shipment-creating request (`ImportShipment`, `ImportShipmentAndGenerateBarcode`, `ImportShipmentReturnImage`, `ImportShipmentForce`, `CompleteGroupageShipment`), and the answer was decoded but could not be turned into DTOs or labels. The shipment exists. | **Do not retry.** A retry creates a duplicate shipment. Recover the result from the exception. |
+| `PlcResponseException` | | Post answered a shipment-creating request, but `SoapClient` could not decode the answer at all (`$exception->response->result` is `null`). The shipment may exist. | **Look the shipment up in PLC before sending it again.** Recover the label and tracking codes from `$exception->response->responseXml`. |
 
 `$exception->mayHaveCreatedShipment()` is `true` when the outcome is `Unknown` and the operation creates shipments. For other operations, an `Unknown` outcome only means the request may have been carried out.
 
@@ -461,7 +488,7 @@ The outcome comes from the package's `PlcSoapClient`, which `DefaultSoapClientFa
 - `$exception->trackingCodes`: every tracking code found in the answer (every `Code` below a `ColloCodeList`), collected without the DTOs, from the raw answer if necessary.
 - `$exception->method` and `getPrevious()`, the error that stopped the decoding or hydration.
 
-Its message lists the tracking codes and never contains label data, so it can be logged.
+Its message lists the tracking codes and never contains label data, so it can be logged. It says that the shipment exists when the answer was decoded, and that it may exist (look it up in PLC first) when it could not be decoded.
 
 ```php
 use AlexanderPoellmann\LaravelPostPlc\Enums\PlcCallOutcome;
@@ -471,7 +498,8 @@ use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
 try {
     $result = $adapter->createShipment($shipment);
 } catch (PlcResponseException $exception) {
-    // The shipment exists. Store what Post returned and fix the reading later.
+    // The shipment exists (or, if the answer could not be decoded, may exist).
+    // Store what Post returned and fix the reading later; do not resend blindly.
     $order->update([
         'tracking_numbers' => $exception->trackingCodes,
         'plc_response' => $exception->response->result === null
@@ -495,6 +523,30 @@ try {
 For the label, use `pdfData` (base64) or `zplLabelData` from `$exception->response->toArray()`. The same applies to `toObject()`, `toData()`, `toArray()` and `toCollection()` for these operations, and to `ReturnLabelService::createLabel()`/`createQr()`.
 
 `toArray()` and `toCollection()` return the raw answer without hydrating it. If you hydrate it yourself (for example `ImportShipmentResult::from($client->toArray())`), your code runs outside the package's guard: keep `getResponse()` until you are done, or use `toObject()`.
+
+### `errorCode` and `toObject()`
+
+`toObject()` and `toData()` are raw accessors: they hydrate whatever Post answered and do not throw on `errorCode`. The shipping adapter and `ReturnLabelService` check `errorCode` for you. If you call `ImportShipmentReturnImage`, `ImportShipmentForce` or `CompleteGroupageShipment` yourself and read the answer with `toObject()`, **check `errorCode` yourself** before you use the labels or codes. `PlcRequestException::fromErrorAnswer()` gives the package's classification of an error answer (`Rejected`, or `Unknown` when the answer also carries tracking codes or shipment documents):
+
+```php
+use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
+
+$response = $client->request(ServiceMethods::ImportShipmentForce, $row, asRow: true);
+$result = $client->toObject();
+
+if (filled($result->errorCode)) {
+    throw PlcRequestException::fromErrorAnswer($response, $result->errorCode, $result->errorMessage);
+}
+```
+
+### Error answers and error records
+
+These facts come from Post's PLC sandbox (`tests/Fixtures/plc/sandbox/`):
+
+- **An error answer can carry an error label.** Post answers an import it rejects (for example `SN#10035`, "Es wurde kein korrektes Produkt gewählt.") with HTTP 200, the parcels echoed without codes, and a PDF in `pdfData` that reads "Fehler" and repeats the error. Never print `pdfData` without checking `errorCode` first. The shipping adapter and `ReturnLabelService` check it and throw `PlcRequestException` instead of returning the label.
+- **Every rejected import leaves a codeless error record in PLC** under the `Number` that was sent: a shipment with its parcels but no collo code. `CancelShipments` cannot find it, with or without an empty `ColloCodeList`; Post answers `CancelSuccessful` `false` with `SN#10020` ("Es wurde keine Sendung mit den übergebenen Parametern gefunden."). Clean such records up in the PLC GUI. A corrected resend under the same number creates a second, separate record next to the error record; it does not replace it.
+- **PLC does not enforce unique shipment numbers.** When you look up a shipment after an `Unknown` outcome by its number, PLC can list several records under it, for example an error record and a valid shipment. Only a record with a tracking code is a real shipment. Cancel it by `Number` together with its collo codes, which select the right record.
 
 ## Testing your application
 

@@ -6,11 +6,20 @@ namespace AlexanderPoellmann\LaravelPostPlc;
 
 use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\PlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\BuildGroupageShipmentResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CancelPickupOrderResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CancelShipmentsResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CompleteGroupageShipmentResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\GetAllowedServicesForCountryResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\GetAvailableTimeWindowsForPickupOrderResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportAddressResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportPickupOrderBusinessResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentAndGenerateBarcodeResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentForceResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentReturnImageResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PerformEndOfDayResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PerformEndOfDaySelectResult;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\InvalidPlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
@@ -165,6 +174,11 @@ class LaravelPostPlc
     }
 
     /**
+     * The answer hydrated into the operation's `…Result` DTO. Like toData(),
+     * this is a raw accessor: it does not throw on Post's `errorCode`. Check
+     * `errorCode` yourself, or pass the response to
+     * PlcRequestException::fromErrorAnswer() for the package's classification.
+     *
      * @throws PlcResponseException when the response of a shipment-creating call cannot be hydrated
      */
     public function toObject(): Data
@@ -178,10 +192,20 @@ class LaravelPostPlc
             ServiceMethods::ImportShipmentAndGenerateBarcode => ImportShipmentAndGenerateBarcodeResult::class,
             ServiceMethods::ImportShipmentReturnImage => ImportShipmentReturnImageResult::class,
             ServiceMethods::ImportShipmentForce => ImportShipmentForceResult::class,
+            ServiceMethods::ImportAddress => ImportAddressResult::class,
+            ServiceMethods::PerformEndOfDay => PerformEndOfDayResult::class,
+            ServiceMethods::PerformEndOfDaySelect => PerformEndOfDaySelectResult::class,
+            ServiceMethods::CancelShipments => CancelShipmentsResult::class,
+            ServiceMethods::GetAllowedServicesForCountry => GetAllowedServicesForCountryResult::class,
+            ServiceMethods::GetAvailableTimeWindowsForPickupOrder => GetAvailableTimeWindowsForPickupOrderResult::class,
+            ServiceMethods::ImportPickupOrderBusiness => ImportPickupOrderBusinessResult::class,
+            ServiceMethods::CancelPickupOrder => CancelPickupOrderResult::class,
+            ServiceMethods::BuildGroupageShipment => BuildGroupageShipmentResult::class,
             ServiceMethods::CompleteGroupageShipment => CompleteGroupageShipmentResult::class,
             null => throw new LogicException('No PLC call has been made yet.'),
+            // Only the deprecated ImportPickupOrder is left, which the PLC schema no longer defines.
             default => throw new LogicException(sprintf(
-                'No built-in response DTO is registered for %s. Use toArray(), toCollection(), or toData(YourData::class).',
+                '%s is not an operation of the PLC schema and has no response DTO. Use ImportPickupOrderBusiness.',
                 $this->method->value,
             )),
         };

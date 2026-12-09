@@ -3,8 +3,20 @@
 declare(strict_types=1);
 
 use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\BuildGroupageShipmentResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CancelPickupOrderResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CancelShipmentsResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CompleteGroupageShipmentResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\GetAllowedServicesForCountryResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\GetAvailableTimeWindowsForPickupOrderResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportAddressResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportPickupOrderBusinessResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentAndGenerateBarcodeResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentForceResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentReturnImageResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PerformEndOfDayResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PerformEndOfDaySelectResult;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\InvalidPlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
@@ -13,6 +25,7 @@ use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
 use Illuminate\Contracts\Support\Arrayable;
+use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Exceptions\CannotCreateData;
 
 it('hydrates the response DTO for a successful import', function (ServiceMethods $method, string $dataClass): void {
@@ -26,6 +39,61 @@ it('hydrates the response DTO for a successful import', function (ServiceMethods
 })->with([
     'shipment' => [ServiceMethods::ImportShipment, ImportShipmentResult::class],
     'barcode' => [ServiceMethods::ImportShipmentAndGenerateBarcode, ImportShipmentAndGenerateBarcodeResult::class],
+]);
+
+it('hydrates the …Result DTO of every PLC operation with toObject()', function (ServiceMethods $method, string $dataClass): void {
+    $client = new LaravelPostPlc(transport: new FakePlcTransport(['errorCode' => null]));
+    $client->request($method, []);
+
+    expect($client->toObject())->toBeInstanceOf($dataClass);
+})->with([
+    'ImportShipment' => [ServiceMethods::ImportShipment, ImportShipmentResult::class],
+    'ImportShipmentAndGenerateBarcode' => [ServiceMethods::ImportShipmentAndGenerateBarcode, ImportShipmentAndGenerateBarcodeResult::class],
+    'ImportShipmentReturnImage' => [ServiceMethods::ImportShipmentReturnImage, ImportShipmentReturnImageResult::class],
+    'ImportShipmentForce' => [ServiceMethods::ImportShipmentForce, ImportShipmentForceResult::class],
+    'ImportAddress' => [ServiceMethods::ImportAddress, ImportAddressResult::class],
+    'PerformEndOfDay' => [ServiceMethods::PerformEndOfDay, PerformEndOfDayResult::class],
+    'PerformEndOfDaySelect' => [ServiceMethods::PerformEndOfDaySelect, PerformEndOfDaySelectResult::class],
+    'CancelShipments' => [ServiceMethods::CancelShipments, CancelShipmentsResult::class],
+    'GetAllowedServicesForCountry' => [ServiceMethods::GetAllowedServicesForCountry, GetAllowedServicesForCountryResult::class],
+    'GetAvailableTimeWindowsForPickupOrder' => [ServiceMethods::GetAvailableTimeWindowsForPickupOrder, GetAvailableTimeWindowsForPickupOrderResult::class],
+    'ImportPickupOrderBusiness' => [ServiceMethods::ImportPickupOrderBusiness, ImportPickupOrderBusinessResult::class],
+    'CancelPickupOrder' => [ServiceMethods::CancelPickupOrder, CancelPickupOrderResult::class],
+    'BuildGroupageShipment' => [ServiceMethods::BuildGroupageShipment, BuildGroupageShipmentResult::class],
+    'CompleteGroupageShipment' => [ServiceMethods::CompleteGroupageShipment, CompleteGroupageShipmentResult::class],
+]);
+
+it('maps every operation of the PLC schema in toObject()', function (): void {
+    $operations = array_filter(ServiceMethods::cases(), static fn (ServiceMethods $method): bool => $method->value !== 'ImportPickupOrder');
+
+    foreach ($operations as $method) {
+        $client = new LaravelPostPlc(transport: new FakePlcTransport([]));
+        $client->request($method, []);
+
+        expect($client->toObject())->toBeInstanceOf(Data::class)
+            ->and($client->toObject()::class)->toBe('AlexanderPoellmann\\LaravelPostPlc\\DataTransferObjects\\'.$method->value.'Result');
+    }
+
+    expect($operations)->toHaveCount(14);
+});
+
+it('has no response DTO for the removed ImportPickupOrder', function (): void {
+    $client = new LaravelPostPlc(transport: new FakePlcTransport([]));
+    $client->request(ServiceMethods::from('ImportPickupOrder'), []);
+
+    expect(fn () => $client->toObject())->toThrow(LogicException::class, 'ImportPickupOrder is not an operation of the PLC schema');
+});
+
+it('returns errorCode answers from toObject() and toData() without throwing', function (ServiceMethods $method, string $dataClass): void {
+    $client = new LaravelPostPlc(transport: new FakePlcTransport(['errorCode' => 'SN#10035', 'errorMessage' => 'Es wurde kein korrektes Produkt gewählt.', 'pdfData' => 'JVBERi0xLjQK']));
+    $client->request($method, []);
+
+    expect($client->toObject()->errorCode)->toBe('SN#10035')
+        ->and($client->toData($dataClass)->errorCode)->toBe('SN#10035');
+})->with([
+    'ImportShipmentReturnImage' => [ServiceMethods::ImportShipmentReturnImage, ImportShipmentReturnImageResult::class],
+    'ImportShipmentForce' => [ServiceMethods::ImportShipmentForce, ImportShipmentForceResult::class],
+    'CompleteGroupageShipment' => [ServiceMethods::CompleteGroupageShipment, CompleteGroupageShipmentResult::class],
 ]);
 
 it('clears the previous response when a subsequent SOAP call fails', function (): void {
@@ -81,7 +149,7 @@ it('uses the selected endpoint and preserves false and zero in SOAP payloads', f
     'production' => [false, 'https://production.invalid'],
 ]);
 
-/** An ImportShipment response whose second collo code has no NumberTypeID, so ColloCode cannot be created. */
+/** An ImportShipment response whose second collo code has no NumberTypeID, so ColloCodeRow cannot be created. */
 function brokenShipmentResponse(string $method = 'ImportShipment'): array
 {
     return [

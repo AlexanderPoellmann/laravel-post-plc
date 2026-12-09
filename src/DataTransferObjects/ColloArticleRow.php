@@ -4,23 +4,28 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\DataTransferObjects;
 
+use AlexanderPoellmann\LaravelPostPlc\Casts\PlcDecimalCast;
 use AlexanderPoellmann\LaravelPostPlc\Enums\CustomsOptions;
 use AlexanderPoellmann\LaravelPostPlc\Enums\Units;
+use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Data;
 
 class ColloArticleRow extends Data
 {
     public function __construct(
         public readonly ?string $ArticleNumber,
-        public readonly string $ArticleName,
+        public readonly ?string $ArticleName,
+        #[WithCast(PlcDecimalCast::class)]
         public readonly int|float|null $Quantity,
         public readonly ?Units $UnitID,
         public readonly string|int|null $HSTariffNumber,
         public readonly ?string $CountryOfOriginID,
+        #[WithCast(PlcDecimalCast::class)]
         public readonly ?float $ValueOfGoodsPerUnit,
         public readonly ?string $CurrencyID,
+        #[WithCast(PlcDecimalCast::class)]
         public readonly ?float $ConsumerUnitNetWeight,
-        public readonly CustomsOptions $CustomsOptionID,
+        public readonly ?CustomsOptions $CustomsOptionID,
         public readonly bool $DeclarationOfOrigin = false,
         public readonly ?string $ColloNumberOriginExport = null,
     ) {}

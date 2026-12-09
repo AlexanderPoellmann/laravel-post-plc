@@ -34,6 +34,9 @@ use UnexpectedValueException;
 
 final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
 {
+    /** The NumberTypeID of Post's own parcel number, the barcode on Post's labels. */
+    private const int POST_PARCEL_NUMBER_TYPE = 213;
+
     private ?ProductCode $product;
 
     private ShipmentValidator $validator;
@@ -92,6 +95,10 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
             throw new LogicException('Configure an Austrian Post product with forProduct() before creating a shipment.');
         }
 
+        // Post's answer carries no shipment number: the reference, sent as Number,
+        // is the only handle for cancelling or looking up the shipment later.
+        $validation = $this->validator->validateReference($shipment->reference);
+
         $native = (new PostShipment($this->client->configuration()))
             ->using($this->product)
             ->withPrinter($this->printerLanguage, $this->labelSize, $this->paperLayout, $this->encoding)
@@ -99,7 +106,7 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
             ->to($this->address($shipment->recipient))
             ->parcels(array_map($this->parcel(...), $shipment->parcels));
 
-        if ($shipment->reference !== null) {
+        if ($validation->isValid() && $shipment->reference !== null) {
             $native->withNumber($shipment->reference)->shipperReferences($shipment->reference);
         }
 
@@ -108,7 +115,7 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
         }
 
         $row = $native->get();
-        $this->validator->validate($row)->throwIfInvalid();
+        $validation->merge($this->validator->validate($row))->throwIfInvalid();
 
         $response = $this->client->request(ServiceMethods::ImportShipment, $row, asRow: true);
         $result = $this->client->toData(ImportShipmentResult::class);
@@ -169,28 +176,42 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
         return $native->get();
     }
 
-    /** @return list<TrackingNumber> */
+    /**
+     * One tracking number per parcel that has at least one code. Its value is
+     * Post's own parcel number (NumberTypeID 213); every other non-empty code
+     * of the parcel becomes an alias, in response order. Without a 213 code,
+     * the first non-empty code is the value.
+     *
+     * @return list<TrackingNumber>
+     */
     private function trackingNumbers(ImportShipmentResult $result): array
     {
         $trackingNumbers = [];
 
-        if ($result->ImportShipmentResult === null) {
-            return [];
-        }
+        foreach ($result->ImportShipmentResult ?? [] as $collo) {
+            $codes = [];
+            $postParcelNumber = null;
 
-        foreach ($result->ImportShipmentResult as $collo) {
-            if ($collo->ColloCodeList === null || count($collo->ColloCodeList) === 0) {
+            foreach ($collo->ColloCodeList ?? [] as $code) {
+                $value = trim((string) $code->Code);
+
+                if ($value === '') {
+                    continue;
+                }
+
+                $codes[] = $value;
+
+                if ($postParcelNumber === null && (int) $code->NumberTypeID === self::POST_PARCEL_NUMBER_TYPE) {
+                    $postParcelNumber = $value;
+                }
+            }
+
+            if ($codes === []) {
                 continue;
             }
 
-            // PLC may return several carrier codes per parcel. Expose the first
-            // usable code without representing aliases as additional parcels.
-            foreach ($collo->ColloCodeList as $code) {
-                if (trim($code->Code) !== '') {
-                    $trackingNumbers[] = new TrackingNumber($code->Code);
-                    break;
-                }
-            }
+            $value = $postParcelNumber ?? $codes[0];
+            $trackingNumbers[] = new TrackingNumber($value, array_values(array_diff($codes, [$value])));
         }
 
         return $trackingNumbers;

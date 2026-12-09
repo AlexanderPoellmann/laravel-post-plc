@@ -56,7 +56,10 @@ function expectUndecodableAnswer(Closure $call, ServiceMethods $method, string $
             ->and($exception->response->requestXml)->toBeNull()
             ->and($exception->response->location)->toBe('https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure')
             ->and($exception->getPrevious())->toBeInstanceOf(SoapFault::class)
-            ->and($exception->getMessage())->not->toContain('JVBERi0xLjQK');
+            ->and($exception->getMessage())->not->toContain('JVBERi0xLjQK')
+            // SoapClient could not decode the answer, so whether Post created the shipment is not known.
+            ->and($exception->getMessage())->toContain("Post answered {$method->value}, but the answer could not be decoded (SoapFault). The shipment may exist: look it up in PLC before sending it again.")
+            ->and($exception->getMessage())->not->toContain('The shipment exists');
     }
 }
 
@@ -70,6 +73,7 @@ it('keeps an answer SoapClient cannot decode in the shipping adapter', function 
             sender: new Address('Musterabsender GmbH', 'Musterstraße', '1010', 'Wien', 'AT', houseNumber: '1', email: 'versand@example.com'),
             recipient: new Address('Musterempfänger', 'Musterstraße', '1030', 'Wien', 'AT', houseNumber: '2', phone: '+43 1 0000000'),
             parcels: [new Parcel(17000), new Parcel(5000)],
+            reference: 'ORDER-1',
         )), ServiceMethods::ImportShipment, $body, $trackingCodes);
 
     expect($soap->requests)->toHaveCount(1);

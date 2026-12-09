@@ -16,6 +16,7 @@ use AlexanderPoellmann\LaravelPostPlc\Exceptions\ShipmentValidationException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Shipping\PostPlcShippingAdapter;
 use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\PlcSoapFake;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\RecordingSoapClientFactory;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\ScriptedSoapClient;
 use AlexanderPoellmann\LaravelPostPlc\Transport\SoapPlcTransport;
@@ -33,6 +34,7 @@ beforeEach(function (): void {
         sender: new Address('Sender', 'Street', '1010', 'Wien', 'at'),
         recipient: new Address('Recipient', 'Street', '4020', 'Linz', 'at'),
         parcels: [new Parcel(1200)],
+        reference: 'ORDER-1',
     );
     $this->transport = new FakePlcTransport([
         'ImportShipmentResult' => ['ColloRow' => [
@@ -124,9 +126,8 @@ it('requires an explicit product before contacting PLC', function (): void {
 
 it('validates PLC requirements before contacting the transport', function (string $invalid): void {
     $shipment = match ($invalid) {
-        'route' => new Shipment($this->shipment->sender, new Address('Recipient', 'Street', '10115', 'Berlin', 'DE'), [new Parcel(1000)]),
-        'address' => new Shipment($this->shipment->sender, new Address(str_repeat('x', 101), 'Street', '4020', 'Linz', 'AT'), [new Parcel(1000)]),
-        'reference' => new Shipment($this->shipment->sender, $this->shipment->recipient, [new Parcel(1000)], str_repeat('x', 51)),
+        'route' => new Shipment($this->shipment->sender, new Address('Recipient', 'Street', '10115', 'Berlin', 'DE'), [new Parcel(1000)], 'ORDER-1'),
+        'address' => new Shipment($this->shipment->sender, new Address(str_repeat('x', 101), 'Street', '4020', 'Linz', 'AT'), [new Parcel(1000)], 'ORDER-1'),
         default => $this->shipment,
     };
     if ($invalid === 'credentials') {
@@ -136,7 +137,40 @@ it('validates PLC requirements before contacting the transport', function (strin
     expect(fn () => app(PostPlcShippingAdapter::class)->forProduct('10')->createShipment($shipment))
         ->toThrow(ShipmentValidationException::class);
     expect($this->transport->calls)->toBeEmpty();
-})->with(['route', 'address', 'reference', 'credentials']);
+})->with(['route', 'address', 'credentials']);
+
+it('requires a reference of at most 50 characters before contacting the transport', function (?string $reference, string $code): void {
+    $shipment = new Shipment($this->shipment->sender, $this->shipment->recipient, [new Parcel(1000)], $reference);
+
+    try {
+        app(PostPlcShippingAdapter::class)->forProduct('10')->createShipment($shipment);
+        test()->fail('Expected a ShipmentValidationException.');
+    } catch (ShipmentValidationException $exception) {
+        expect(array_map(static fn ($error): array => [$error->code, $error->path], $exception->result->errors()))
+            ->toBe([[$code, 'reference']]);
+    }
+
+    $this->transport->assertNothingSent();
+})->with([
+    'missing' => [null, 'shipment.reference_required'],
+    'empty' => ['', 'shipment.reference_required'],
+    'blank' => ["  \t", 'shipment.reference_required'],
+    '51 characters' => [str_repeat('x', 51), 'shipment.reference_length'],
+    '51 multibyte characters' => [str_repeat('ä', 51), 'shipment.reference_length'],
+]);
+
+it('sends a reference of 50 characters as Number and OUShipperReference1', function (): void {
+    $reference = str_repeat('ä', 25).str_repeat('x', 25);
+
+    app(PostPlcShippingAdapter::class)->forProduct('10')->createShipment(
+        new Shipment($this->shipment->sender, $this->shipment->recipient, [new Parcel(1000)], $reference),
+    );
+
+    $this->transport->assertSentCount(1);
+
+    expect($this->transport->calls[0]['payload']['row']['Number'])->toBe($reference)
+        ->and($this->transport->calls[0]['payload']['row']['OUShipperReference1'])->toBe($reference);
+});
 
 it('preserves native product codes', function (PostProductCodes|ProductCode|string $product, string $expected): void {
     app(PostPlcShippingAdapter::class)->forProduct($product)->createShipment($this->shipment);
@@ -155,7 +189,7 @@ it('rejects invalid native product codes', function (string $product): void {
 
 it('copies all shared address fields and rounds dimensions up to whole centimeters', function (): void {
     $address = new Address('Company', 'Street', '1010', 'Wien', 'at', 'Department', '12a', 'Floor 2', 'Jane Doe', '+431234', 'jane@example.com');
-    $shipment = new Shipment($address, $address, [new Parcel(1, 301, 202, 103), new Parcel]);
+    $shipment = new Shipment($address, $address, [new Parcel(1, 301, 202, 103), new Parcel], 'ORDER-1');
 
     app(PostPlcShippingAdapter::class)->forProduct('10')->createShipment($shipment);
 
@@ -170,7 +204,8 @@ it('copies all shared address fields and rounds dimensions up to whole centimete
     }
     expect($row['ColloList'][0])->toMatchArray(['Weight' => 0.001, 'Length' => 31, 'Width' => 21, 'Height' => 11])
         ->and($row['ColloList'][1])->not->toHaveKeys(['Weight', 'Length', 'Width', 'Height'])
-        ->and($row)->not->toHaveKeys(['Number', 'OUShipperReference1', 'ShippingDateTimeFrom']);
+        ->and($row)->toMatchArray(['Number' => 'ORDER-1', 'OUShipperReference1' => 'ORDER-1'])
+        ->and($row)->not->toHaveKeys(['OUShipperReference2', 'ShippingDateTimeFrom']);
 });
 
 it('keeps product and printer configuration immutable', function (): void {
@@ -210,9 +245,10 @@ it('normalizes combined PDF and ZPL documents without linking a batch to one par
         'zplLabelData' => '^XA^XZ',
     ]);
     $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10', PrinterLanguages::PDFZPL2);
-    $result = $adapter->createShipment(new Shipment($this->shipment->sender, $this->shipment->recipient, [new Parcel(1000), new Parcel(2000)]));
+    $result = $adapter->createShipment(new Shipment($this->shipment->sender, $this->shipment->recipient, [new Parcel(1000), new Parcel(2000)], 'ORDER-1'));
 
-    expect(array_map(strval(...), $result->trackingNumbers))->toBe(['00123'])
+    expect(array_map(static fn ($number): array => $number->toArray(), $result->trackingNumbers))
+        ->toBe([['value' => '00123', 'aliases' => ['ALIAS']]])
         ->and($result->labels)->toHaveCount(2)
         ->and($result->labels[0]->trackingNumber)->toBeNull()
         ->and($result->labels[0]->contents)->toBe('%PDF-batch')
@@ -237,23 +273,59 @@ it('returns the first usable tracking code per parcel in response order', functi
         ->and($result->labels)->toBeEmpty();
 });
 
-it('returns one tracking number per parcel from a Post-shaped ColloCodeRow response', function (): void {
-    $code = static fn (string $value, string $type): object => (object) [
-        'Code' => $value, 'NumberTypeID' => $type, 'OUCarrierThirdPartyID' => 'OEPAG',
-    ];
+it('returns Post\'s parcel number as the tracking number and the other codes of the parcel as aliases', function (string $call, string $product, string $country, array $grams, array $expected): void {
+    // Post's real answers: product 45 to DE lists the partner's 122201 code before Post's 213 code.
+    PlcSoapFake::install()->respondWithFixture("sandbox/{$call}.response.xml");
+
+    $recipient = $country === 'DE'
+        ? new Address('Erika Musterfrau', 'Beispielweg', '10115', 'Berlin', 'DE', houseNumber: '3', email: 'erika@example.com', phone: '+49 30 0000000')
+        : new Address('Max Mustermann', 'Testgasse', '1030', 'Wien', 'AT', houseNumber: '2', email: 'max@example.com', phone: '+43 1 0000001');
+
+    $result = app(PostPlcShippingAdapter::class)->forProduct($product)->createShipment(new Shipment(
+        sender: new Address('Musterfirma GmbH', 'Musterstraße', '1010', 'Wien', 'AT', houseNumber: '1', email: 'versand@example.com', phone: '+43 1 0000000'),
+        recipient: $recipient,
+        parcels: array_map(static fn (int $weight): Parcel => new Parcel($weight), $grams),
+        reference: 'ORDER-1',
+    ));
+
+    expect(array_map(static fn ($number): array => $number->toArray(), $result->trackingNumbers))->toBe($expected);
+})->with([
+    'product 45 to DE: 122201 code first, 213 code second' => ['07-ImportShipment-de-return-fields', '45', 'DE', [1200], [
+        ['value' => '1000000000000060802760', 'aliases' => ['010000000000000000510115']],
+    ]],
+    'domestic, one parcel' => ['03-ImportShipment-at-1-parcel', '10', 'AT', [1200], [
+        ['value' => '1000000000000010110300', 'aliases' => []],
+    ]],
+    'domestic, two parcels' => ['04-ImportShipment-at-2-parcels', '10', 'AT', [1200, 3400], [
+        ['value' => '1000000000000020110300', 'aliases' => []],
+        ['value' => '1000000000000030110300', 'aliases' => []],
+    ]],
+]);
+
+it('skips parcels without codes and uses the first code when a parcel has no 213 code', function (): void {
     $transport = new FakePlcTransport([
         'ImportShipmentResult' => (object) ['ColloRow' => [
-            (object) ['ColloCodeList' => (object) ['ColloCodeRow' => [$code('PARCEL-1', '1'), $code('PARCEL-1-ALIAS', '2')]]],
-            (object) ['ColloCodeList' => (object) ['ColloCodeRow' => [$code('PARCEL-2', '1'), $code('PARCEL-2-ALIAS', '2')]]],
+            (object) ['ColloCodeList' => (object) ['ColloCodeRow' => [
+                (object) ['Code' => '010000000000000000614020', 'NumberTypeID' => 122201, 'OUCarrierThirdPartyID' => null],
+            ]]],
+            (object) ['ColloCodeList' => new stdClass],
+            (object) ['ColloCodeList' => (object) ['ColloCodeRow' => [
+                (object) ['Code' => null, 'NumberTypeID' => 213, 'OUCarrierThirdPartyID' => null],
+                (object) ['Code' => '010000000000000000624020', 'NumberTypeID' => 122201, 'OUCarrierThirdPartyID' => null],
+                (object) ['Code' => '1000000000000000624020', 'NumberTypeID' => 213, 'OUCarrierThirdPartyID' => null],
+            ]]],
         ]],
         'pdfData' => base64_encode('%PDF-placeholder'),
-        'zplLabelData' => null,
     ]);
     $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10');
 
-    $result = $adapter->createShipment(new Shipment($this->shipment->sender, $this->shipment->recipient, [new Parcel(1000), new Parcel(2000)]));
+    $result = $adapter->createShipment(new Shipment($this->shipment->sender, $this->shipment->recipient, [new Parcel(1000), new Parcel(2000), new Parcel(3000)], 'ORDER-1'));
 
-    expect(array_map(strval(...), $result->trackingNumbers))->toBe(['PARCEL-1', 'PARCEL-2']);
+    expect(array_map(static fn ($number): array => $number->toArray(), $result->trackingNumbers))->toBe([
+        ['value' => '010000000000000000614020', 'aliases' => []],
+        ['value' => '1000000000000000624020', 'aliases' => ['010000000000000000624020']],
+    ])
+        ->and($result->labels[0]->trackingNumber)->toBeNull();
 });
 
 it('allows a printer configuration without labels', function (): void {
@@ -422,6 +494,7 @@ it('rejects customs shipments that need additional native article data', functio
         new Address('Sender', 'Street', '1010', 'Wien', 'AT', email: 'sender@example.com'),
         new Address('Recipient', 'Street', '8001', 'Zurich', 'CH', email: 'recipient@example.com'),
         [new Parcel(1000)],
+        'ORDER-1',
     );
 
     expect(fn () => app(PostPlcShippingAdapter::class)->forProduct('CUSTOM')->createShipment($shipment))

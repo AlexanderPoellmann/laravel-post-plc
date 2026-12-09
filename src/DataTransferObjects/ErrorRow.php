@@ -9,8 +9,8 @@ use Spatie\LaravelData\Data;
 class ErrorRow extends Data
 {
     public function __construct(
-        public readonly string $Code,
-        public readonly string $Reference,
-        public readonly string $Message,
+        public readonly ?string $Code,
+        public readonly ?string $Reference,
+        public readonly ?string $Message,
     ) {}
 }

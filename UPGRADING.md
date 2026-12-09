@@ -81,7 +81,7 @@ The test helper `FakePlcTransport` moved from the package's tests to `AlexanderP
 
 ### `PlcResponseException` and `PlcRequestException::$response`
 
-Once Post has answered `ImportShipment`, `ImportShipmentAndGenerateBarcode`, `ImportShipmentReturnImage`, `ImportShipmentForce` or `CompleteGroupageShipment`, the shipment exists. If the answer cannot be turned into DTOs or labels, `toObject()`, `toData()`, `PostPlcShippingAdapter::createShipment()` and both `ReturnLabelService` methods now throw `PlcResponseException`. It carries the complete response and every tracking code found. Do not retry on it: recover the label from `$exception->response` (see "Errors and recovery" in the README).
+Once Post has answered `ImportShipment`, `ImportShipmentAndGenerateBarcode`, `ImportShipmentReturnImage`, `ImportShipmentForce` or `CompleteGroupageShipment` with an answer `SoapClient` can decode, the shipment exists. If the answer cannot be turned into DTOs or labels, `toObject()`, `toData()`, `PostPlcShippingAdapter::createShipment()` and both `ReturnLabelService` methods now throw `PlcResponseException`. It carries the complete response and every tracking code found. Do not retry on it: recover the label from `$exception->response` (see "Errors and recovery" in the README). When `SoapClient` could not decode the answer at all (`$exception->response->result` is `null`), the shipment may exist: its message says so, and you should look the shipment up in PLC before sending it again.
 
 Invalid base64 PDF data in the adapter used to throw `PlcRequestException` with the error code `invalid_label_data`; it now throws `PlcResponseException`, because the shipment already exists.
 
@@ -96,7 +96,7 @@ Invalid base64 PDF data in the adapter used to throw `PlcRequestException` with 
 | Outcome | Meaning | What to do |
 |---|---|---|
 | `NotSent` | Post never received a complete request (WSDL not loadable, refused before sending, no connection). | Send it again. |
-| `Rejected` | Post answered and did not carry it out (an `errorCode` without tracking codes or shipment documents, a SOAP `Client` fault, HTTP 401, 403, 404, 405 or 415). | Fix the cause, then send it again. |
+| `Rejected` | Post answered and did not carry it out (an `errorCode` without tracking codes or shipment documents, a SOAP `Client` fault, a WCF dispatcher fault for a message that never reached the operation, HTTP 401, 403, 404, 405 or 415). | Fix the cause, then send it again. |
 | `Unknown` | Post may have carried it out (a timeout or broken connection after sending, HTTP 408, 429 or 5xx, a SOAP `Server` fault, an `errorCode` that comes with tracking codes or shipment documents). | Look it up in PLC before sending it again. |
 
 `$exception->mayHaveCreatedShipment()` is `true` for `Unknown` on the five shipment-creating operations. If your code retries on every `PlcRequestException`, retry only on `NotSent`, and on `Rejected` after fixing the cause:
@@ -124,3 +124,46 @@ Further changes in the same direction:
 - When the shipping adapter or `ReturnLabelService` receives an `errorCode` together with tracking codes or shipment documents, the `PlcRequestException` has the outcome `Unknown` and says that the shipment may exist.
 - When `SoapClient` cannot decode Post's answer to a shipment-creating operation (a value the schema does not allow, a truncated or non-SOAP body), `request()` and `call()` throw `PlcResponseException` instead of `PlcRequestException`. `$exception->response->result` is then `null` and `$exception->response->responseXml` holds the raw answer, even without `PLC_TRACE`. `toArray()` and `toCollection()` are guarded like `toData()`.
 - With `PLC_TRACE=true`, a fault raised before sending no longer carries the XML of the previous call: `requestXml` and `responseXml` are `null`.
+
+### `ColloCode` is now `ColloCodeRow`
+
+`AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloCode` was renamed to `ColloCodeRow`, the name of the type in Post's schema. There is no alias. Replace every `use …\ColloCode;` and `new ColloCode(...)`; the constructor is unchanged apart from `$Code`, which is now nullable.
+
+### Response DTO properties are nullable where the schema allows nil
+
+The properties of the DTOs that are hydrated from Post's answers are nullable wherever the schema declares the element `nillable`. Post does send nil for some of them, for example `OUCarrierThirdPartyID` on every collo code. Code that passes these values to a `string` or `int` parameter needs a null check:
+
+| DTO | Properties that are now nullable |
+|---|---|
+| `ColloCodeRow` | `Code` |
+| `ErrorRow` | `Code`, `Reference`, `Message` |
+| `CarrierServiceRow` | `ThirdPartyID`, `Name`, `OrderID` |
+| `AdditionalInformationResult` | `ThirdPartyID`, `Name` |
+| `PickupDateTimeWindowRow` | `TimeFrom`, `TimeTo` |
+| `ColloArticleRow` | `ArticleName`, `CustomsOptionID` |
+
+`ColloArticleRow` is also sent in requests. `ShipmentValidator` now reports a missing `ArticleName` or `CustomsOptionID` as `article.required`, so an article without them is still refused before it is sent.
+
+`xs:decimal` properties (`ColloRow::$Weight`, `ColloArticleRow::$Quantity`, `$ValueOfGoodsPerUnit` and `$ConsumerUnitNetWeight`) are read with `PlcDecimalCast`. A value that is not an `xs:decimal` (for example `"1,2"` or `"1.2E3"`) fails hydration; for shipment-creating operations that is a `PlcResponseException`.
+
+### `toObject()` covers every operation
+
+`toObject()` used to throw `LogicException` for every operation except `ImportShipment*` and `CompleteGroupageShipment`. It now returns a DTO for all 14 operations, named after the XSD response: `ImportAddressResult`, `PerformEndOfDayResult`, `PerformEndOfDaySelectResult`, `CancelShipmentsResult`, `GetAllowedServicesForCountryResult`, `GetAvailableTimeWindowsForPickupOrderResult`, `ImportPickupOrderBusinessResult`, `CancelPickupOrderResult` and `BuildGroupageShipmentResult`. Only the deprecated `ImportPickupOrder` still throws. If you caught the `LogicException` to fall back to `toArray()`, you can use the DTO instead.
+
+`toObject()` and `toData()` do not throw on `errorCode`. If you call `ImportShipmentReturnImage`, `ImportShipmentForce` or `CompleteGroupageShipment` and read the answer with `toObject()`, check `errorCode` yourself; `PlcRequestException::fromErrorAnswer($response, $errorCode, $errorMessage)` gives the package's classification.
+
+### The shipping adapter requires a reference
+
+`PostPlcShippingAdapter::createShipment()` throws `ShipmentValidationException` before sending when `Shipment::$reference` is missing or blank (`shipment.reference_required`) or longer than 50 characters (`shipment.reference_length`). Post's answer carries no shipment number, so the reference, sent as `Number`, is the only way to cancel the shipment or look it up in PLC. Pass a reference that is unique in your application:
+
+```php
+new Shipment(sender: $sender, recipient: $recipient, parcels: $parcels, reference: 'ORDER-42');
+```
+
+### Tracking numbers of parcels with several codes
+
+The adapter still returns one `TrackingNumber` per parcel. Its `value` is now Post's own parcel number (`NumberTypeID` `213`) and the parcel's other codes are in `TrackingNumber::$aliases`. Before, the value was the first code of the parcel. This changes the value when Post lists another code first: for product 45 to Germany, Post sends the partner's `122201` code before its `213` code, so the value used to be the partner's code and is now Post's number, with the partner's code as an alias. Domestic parcels, which carry only a `213` code, are unchanged. If you stored the partner's code as the tracking number, look it up in `aliases` (`$trackingNumber->hasAlias($code)`). This needs `alexanderpoellmann/shipping-contracts` with `TrackingNumber::$aliases`.
+
+### WCF dispatcher faults are `Rejected`
+
+A SOAP fault whose `faultcode` is `DeserializationFailed`, `ActionNotSupported` or `InvalidMessage` in the namespace `http://schemas.microsoft.com/net/2005/12/windowscommunicationfoundation/dispatcher` used to be `PlcCallOutcome::Unknown`. Post's dispatcher raises these before the operation runs, so nothing was created: `PlcRequestException::$outcome` is now `Rejected` and `mayHaveCreatedShipment()` is `false`. The code is matched by namespace and local name, whatever its prefix. `InternalServiceFault` in the same namespace and SOAP `Server` faults stay `Unknown`.

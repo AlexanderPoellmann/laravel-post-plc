@@ -150,9 +150,26 @@ it('visits an object shared across the response only once', function (): void {
     expect(plcResponse($shallow)->trackingCodes())->toBe(['SHARED-0002', 'OTHER-0001']);
 });
 
-it('points to the raw response XML when the answer could not be decoded', function (): void {
+it('says that the shipment may exist and points to the raw response XML when the answer could not be decoded', function (): void {
     $response = new PlcResponse(ServiceMethods::ImportShipment, 'https://plc.example.com/ShippingService.svc/secure', null, null, '<html/>');
 
     expect(PlcResponseException::unreadable($response, new SoapFault('VersionMismatch', 'Wrong Version'))->getMessage())
-        ->toBe('Post accepted ImportShipment, but the response could not be read (SoapFault). The shipment exists; do not retry. Tracking codes: none found. Use $exception->response to recover the label ($exception->response->responseXml holds the raw response, which could not be decoded).');
+        ->toBe('Post answered ImportShipment, but the answer could not be decoded (SoapFault). The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found. $exception->response->responseXml holds the raw answer, including the label if there is one.');
+});
+
+it('names the tracking codes found in an answer that could not be decoded, and says when no raw answer was kept', function (): void {
+    $withCodes = new PlcResponse(
+        ServiceMethods::CompleteGroupageShipment,
+        'https://plc.example.com/ShippingService.svc/secure',
+        null,
+        null,
+        '<ColloCodeList><ColloCodeRow><Code>1000000000000000000001</Code></ColloCodeRow></ColloCodeList><labelData>JVBERi0xLjQK',
+    );
+    $withoutXml = new PlcResponse(ServiceMethods::ImportShipment, 'https://plc.example.com/ShippingService.svc/secure', null);
+
+    expect(PlcResponseException::unreadable($withCodes, new SoapFault('Client', 'looks like we got no XML document'))->getMessage())
+        ->toBe('Post answered CompleteGroupageShipment, but the answer could not be decoded (SoapFault). The shipment may exist: look it up in PLC before sending it again. Tracking codes: 1000000000000000000001. $exception->response->responseXml holds the raw answer, including the label if there is one.')
+        ->and(new PlcResponseException(ServiceMethods::ImportShipment, $withoutXml, [])->getMessage())
+        ->toBe('Post answered ImportShipment, but the answer could not be decoded. The shipment may exist: look it up in PLC before sending it again. Tracking codes: none found. The raw answer was not kept.')
+        ->not->toContain('The shipment exists');
 });

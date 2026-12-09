@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace AlexanderPoellmann\LaravelPostPlc\Classes;
 
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloArticleRow;
-use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloCode;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloCodeRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloRow;
 
 class Collo extends PlcBase
@@ -38,7 +38,7 @@ class Collo extends PlcBase
         return $this;
     }
 
-    /** @param list<ColloCode|array<string, mixed>> $codes */
+    /** @param list<ColloCodeRow|array<string, mixed>> $codes */
     public function codes(array $codes): self
     {
         $this->add('ColloCodeList', $codes);

@@ -1,0 +1,9 @@
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+   <s:Body>
+      <PerformEndOfDayResponse xmlns="http://post.ondot.at">
+         <PerformEndOfDayResult>JVBERi0xLjQK</PerformEndOfDayResult>
+         <errorCode i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>
+         <errorMessage i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>
+      </PerformEndOfDayResponse>
+   </s:Body>
+</s:Envelope>

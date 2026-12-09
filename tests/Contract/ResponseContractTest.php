@@ -2,14 +2,21 @@
 
 declare(strict_types=1);
 
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\BuildGroupageShipmentResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CancelPickupOrderResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CarrierServiceRow;
-use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloCode;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloCodeRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ColloRow;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\CompleteGroupageShipmentResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ErrorRow;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportAddressResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportPickupOrderBusinessResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentAndGenerateBarcodeResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentForceResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentResult;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentReturnImageResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PerformEndOfDayResult;
+use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\PerformEndOfDaySelectResult;
 use AlexanderPoellmann\LaravelPostPlc\Enums\CustomsOptions;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
@@ -58,7 +65,7 @@ function hydrateResponseFixture(ServiceMethods $method, string $path): Data
 }
 
 /**
- * @param  iterable<ColloCode>  $codes
+ * @param  iterable<ColloCodeRow>  $codes
  * @return list<array{0: string, 1: int|string, 2: ?string}>
  */
 function colloCodes(iterable $codes): array
@@ -88,6 +95,13 @@ it('keeps every response fixture valid against the PLC schema', function (string
     'responses/CompleteGroupageShipment.list.xml',
     'responses/GetAllowedServicesForCountry.single.xml',
     'responses/GetAllowedServicesForCountry.list.xml',
+    'responses/PerformEndOfDaySelect.single.xml',
+    'responses/PerformEndOfDaySelect.list.xml',
+    'responses/PerformEndOfDay.xml',
+    'responses/ImportPickupOrderBusiness.xml',
+    'responses/CancelPickupOrder.xml',
+    'responses/BuildGroupageShipment.xml',
+    'responses/ImportAddress.xml',
 ]);
 
 it('hydrates every parcel and collo code of Post\'s ImportShipment sample', function (): void {
@@ -115,6 +129,7 @@ it('returns one tracking number per parcel of Post\'s ImportShipment sample from
             sender: new Address('Musterabsender GmbH', 'Musterstraße', '1010', 'Wien', 'AT', houseNumber: '1', email: 'versand@example.com'),
             recipient: new Address('Musterempfänger', 'Musterstraße', '1030', 'Wien', 'AT', houseNumber: '2', phone: '+43 1 0000000'),
             parcels: [new Parcel(17000), new Parcel(5000)],
+            reference: 'ORDER-1',
         ));
 
     expect(array_map(strval(...), $result->trackingNumbers))->toBe(['1000000500113230110301', '1000000500113240110308'])
@@ -280,6 +295,7 @@ it('keeps Post\'s answer when a created shipment cannot be hydrated', function (
                 sender: new Address('Musterabsender GmbH', 'Musterstraße', '1010', 'Wien', 'AT', houseNumber: '1', email: 'versand@example.com'),
                 recipient: new Address('Musterempfänger', 'Musterstraße', '1030', 'Wien', 'AT', houseNumber: '2', phone: '+43 1 0000000'),
                 parcels: [new Parcel(17000), new Parcel(5000)],
+                reference: 'ORDER-1',
             ));
         test()->fail('Expected a PlcResponseException.');
     } catch (PlcResponseException $exception) {
@@ -289,3 +305,46 @@ it('keeps Post\'s answer when a created shipment cannot be hydrated', function (
             ->and($exception->response->location)->toBe('https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure');
     }
 });
+
+/** Send $method through the package's SOAP transport, answer with the fixture and hydrate the answer with toObject(). */
+function hydrateOperationFixture(ServiceMethods $method, string $path): Data
+{
+    PlcSoapFake::install()->respondWithFixture($path);
+
+    $client = app(LaravelPostPlc::class);
+    $client->request($method, ['clientID' => '123456', 'orgUnitID' => '654321', 'orgUnitGuid' => '00000000-0000-0000-0000-000000000001']);
+
+    return $client->toObject();
+}
+
+it('hydrates the PerformEndOfDaySelect answer with an errorList of one and several ErrorRows', function (string $path, ?string $document, array $errors): void {
+    $result = hydrateOperationFixture(ServiceMethods::PerformEndOfDaySelect, $path);
+
+    expect($result)->toBeInstanceOf(PerformEndOfDaySelectResult::class)
+        ->and($result->PerformEndOfDaySelectResult)->toBe($document)
+        ->and(array_map(
+            static fn (ErrorRow $error): array => [$error->Code, $error->Message, $error->Reference],
+            $result->errorList?->all() ?? [],
+        ))->toBe($errors);
+})->with([
+    'single' => ['responses/PerformEndOfDaySelect.single.xml', 'JVBERi0xLjQK', [
+        ['SN#10020', 'Es wurde keine Sendung mit den übergebenen Parametern gefunden.', '1000000000000000000051'],
+    ]],
+    'list, with nil fields' => ['responses/PerformEndOfDaySelect.list.xml', null, [
+        ['SN#10020', 'Es wurde keine Sendung mit den übergebenen Parametern gefunden.', '1000000000000000000052'],
+        [null, 'Musterfehler ohne Code und Referenz', null],
+    ]],
+]);
+
+it('hydrates the answers that carry at most a result string and an error', function (ServiceMethods $method, string $path, string $class, array $expected): void {
+    $result = hydrateOperationFixture($method, $path);
+
+    expect($result)->toBeInstanceOf($class)
+        ->and($result->toArray())->toBe($expected);
+})->with([
+    'PerformEndOfDay' => [ServiceMethods::PerformEndOfDay, 'responses/PerformEndOfDay.xml', PerformEndOfDayResult::class, ['PerformEndOfDayResult' => 'JVBERi0xLjQK', 'errorCode' => null, 'errorMessage' => null]],
+    'ImportPickupOrderBusiness' => [ServiceMethods::ImportPickupOrderBusiness, 'responses/ImportPickupOrderBusiness.xml', ImportPickupOrderBusinessResult::class, ['ImportPickupOrderBusinessResult' => 'PICKUP-0001', 'errorCode' => null, 'errorMessage' => null]],
+    'CancelPickupOrder' => [ServiceMethods::CancelPickupOrder, 'responses/CancelPickupOrder.xml', CancelPickupOrderResult::class, ['errorCode' => null, 'errorMessage' => null]],
+    'BuildGroupageShipment, with an error' => [ServiceMethods::BuildGroupageShipment, 'responses/BuildGroupageShipment.xml', BuildGroupageShipmentResult::class, ['errorCode' => 'SN#10099', 'errorMessage' => 'Musterfehler für eine Sammelsendung']],
+    'ImportAddress' => [ServiceMethods::ImportAddress, 'responses/ImportAddress.xml', ImportAddressResult::class, ['errorCode' => null, 'errorMessage' => null]],
+]);

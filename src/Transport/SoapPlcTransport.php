@@ -19,6 +19,16 @@ final class SoapPlcTransport implements PlcTransport
 {
     private const string SOAP_ENVELOPE_NAMESPACE = 'http://schemas.xmlsoap.org/soap/envelope/';
 
+    /** The namespace of the faults WCF's dispatcher raises before an operation runs. */
+    private const string WCF_DISPATCHER_NAMESPACE = 'http://schemas.microsoft.com/net/2005/12/windowscommunicationfoundation/dispatcher';
+
+    /**
+     * Dispatcher faults for a message that was never dispatched to the operation:
+     * it could not be deserialised, named no known action, or was not a valid message.
+     * InternalServiceFault (same namespace) is raised by the operation itself and is not listed.
+     */
+    private const array UNDISPATCHED_FAULTS = ['DeserializationFailed', 'ActionNotSupported', 'InvalidMessage'];
+
     /** Messages of PHP's HTTP layer for requests that never reached Post completely. */
     private const array NOT_SENT_MESSAGES = [
         'Unable to parse URL',
@@ -160,12 +170,16 @@ final class SoapPlcTransport implements PlcTransport
         $faultCode = self::soapFaultCode($body);
 
         if ($faultCode !== null) {
+            [$namespace, $localName] = $faultCode;
+
             return PlcRequestException::fromSoapFault(
                 $method,
                 $fault,
                 $requestXml,
                 $this->trace ? $body : null,
-                self::isClientFault($faultCode) ? PlcCallOutcome::Rejected : PlcCallOutcome::Unknown,
+                self::isClientFault($localName) || self::isUndispatchedFault($namespace, $localName)
+                    ? PlcCallOutcome::Rejected
+                    : PlcCallOutcome::Unknown,
             );
         }
 
@@ -216,8 +230,15 @@ final class SoapPlcTransport implements PlcTransport
         return trim($matches[2] ?? '') === trim($reasonPhrase) ? (int) $matches[1] : null;
     }
 
-    /** The faultcode of a SOAP Fault answer, or null when the body is not a SOAP Fault. */
-    private static function soapFaultCode(string $body): ?string
+    /**
+     * The faultcode of a SOAP Fault answer as [namespace URI, local name], or null
+     * when the body is not a SOAP Fault. The prefix of the QName is resolved
+     * against the namespaces in scope at the faultcode element; an unknown prefix
+     * gives a null namespace.
+     *
+     * @return array{0: ?string, 1: string}|null
+     */
+    private static function soapFaultCode(string $body): ?array
     {
         $document = new DOMDocument;
         $previous = libxml_use_internal_errors(true);
@@ -241,18 +262,27 @@ final class SoapPlcTransport implements PlcTransport
 
         foreach ($fault->childNodes as $child) {
             if ($child instanceof DOMElement && $child->localName === 'faultcode') {
-                return trim($child->textContent);
+                $qualifiedName = trim($child->textContent);
+                $separator = strpos($qualifiedName, ':');
+                $prefix = $separator === false ? null : substr($qualifiedName, 0, $separator);
+                $localName = $separator === false ? $qualifiedName : substr($qualifiedName, $separator + 1);
+
+                return [$child->lookupNamespaceURI($prefix), $localName];
             }
         }
 
-        return '';
+        return [null, ''];
     }
 
     /** A SOAP 1.1 Client fault (also Client.Subcode): the request was refused, never dispatched. */
-    private static function isClientFault(string $faultCode): bool
+    private static function isClientFault(string $localName): bool
     {
-        $localName = str_contains($faultCode, ':') ? substr($faultCode, (int) strrpos($faultCode, ':') + 1) : $faultCode;
-
         return $localName === 'Client' || str_starts_with($localName, 'Client.');
+    }
+
+    /** A fault of WCF's dispatcher for a message that never reached the operation. */
+    private static function isUndispatchedFault(?string $namespace, string $localName): bool
+    {
+        return $namespace === self::WCF_DISPATCHER_NAMESPACE && in_array($localName, self::UNDISPATCHED_FAULTS, true);
     }
 }

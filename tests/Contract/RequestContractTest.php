@@ -281,6 +281,40 @@ it('sends dates as xs:dateTime in Austrian local time without an offset', functi
         ->and($xpath->evaluate('string(//m:DocumentDate)'))->toBe('2026-12-01T00:00:00');
 });
 
+it('sends xs:decimal values as plain numbers, also when they were given as strings', function (): void {
+    $wire = static function (DOMDocument $body, string $element): array {
+        $xpath = new DOMXPath($body);
+        $xpath->registerNamespace('p', 'http://post.ondot.at');
+
+        return array_map(static fn (DOMNode $node): string => $node->textContent, iterator_to_array($xpath->query("//p:{$element}") ?: []));
+    };
+
+    ['body' => $full] = sendThroughContractClient(ServiceMethods::ImportShipment, ContractData::fullShipment(), true);
+
+    expect($wire($full, 'Weight'))->toBe(['2.5', '1'])
+        ->and($wire($full, 'Quantity'))->toBe(['2', '1'])
+        ->and($wire($full, 'ValueOfGoodsPerUnit'))->toBe(['19.9', '5.5'])
+        ->and($wire($full, 'ConsumerUnitNetWeight'))->toBe(['0.4', '0.2']);
+
+    $fromStrings = ContractData::minimalShipment()::from([
+        ...ContractData::minimalShipment()->toArray(),
+        'ColloList' => [[
+            'Weight' => '1.2500',
+            'ColloArticleList' => [
+                ['ArticleName' => 'Musterartikel', 'Quantity' => '2', 'ValueOfGoodsPerUnit' => '19.90', 'ConsumerUnitNetWeight' => '0.4000', 'CustomsOptionID' => 1],
+                ['ArticleName' => 'Zweiter Musterartikel', 'Quantity' => '1.5', 'ValueOfGoodsPerUnit' => 3, 'ConsumerUnitNetWeight' => 1, 'CustomsOptionID' => 1],
+            ],
+        ]],
+    ]);
+    ['body' => $body] = sendThroughContractClient(ServiceMethods::ImportShipment, $fromStrings, true);
+
+    expect($wire($body, 'Weight'))->toBe(['1.25'])
+        ->and($wire($body, 'Quantity'))->toBe(['2', '1.5'])
+        ->and($wire($body, 'ValueOfGoodsPerUnit'))->toBe(['19.9', '3'])
+        ->and($wire($body, 'ConsumerUnitNetWeight'))->toBe(['0.4', '1'])
+        ->and(WireContract::schemaErrors($body))->toBe([]);
+});
+
 it('sends a pickup date given as DateTimeImmutable in Austrian local time', function (): void {
     ['body' => $body] = sendThroughContractClient(ServiceMethods::ImportPickupOrderBusiness, new ImportPickupOrderBusinessRequest(
         ...contractCredentials(),

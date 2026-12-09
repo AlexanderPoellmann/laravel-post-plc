@@ -21,7 +21,13 @@ Changes made:
 
 ## `responses/`: synthetic responses
 
-Hand-written response envelopes for the operations whose responses the package hydrates, built from the response elements in `ShippingService.xsd0.xsd` and shaped like `samples/result.txt`. Each operation has a `.single.xml` (one item wherever the schema allows a list) and a `.list.xml` (several items). All data is fictional. `ResponseContractTest` validates every file against the schema.
+Hand-written response envelopes, built from the response elements in `ShippingService.xsd0.xsd` and shaped like `samples/result.txt`. Operations whose answer has a list have a `.single.xml` (one item wherever the schema allows a list) and a `.list.xml` (several items); the others (`PerformEndOfDay`, `ImportPickupOrderBusiness`, `CancelPickupOrder`, `BuildGroupageShipment`, `ImportAddress`) have one `.xml`. All data is fictional. `ResponseContractTest` validates every file against the schema.
+
+These files follow the schema, not Post's real answers, which differ in places: Post sends `OUCarrierThirdPartyID` as nil on every collo code (here `OEPAG-DEF`), its second code type is `122201` and comes before the `213` code (here `1` with `CC…AT`), and an empty `FeatureList` is `<FeatureList/>` (here `i:nil`). They are kept because they cover single and list shapes that Post's answers did not produce.
+
+## `sandbox/`: Post's real answers
+
+Requests and responses recorded in Post's PLC sandbox, anonymised. They hold the shapes Post really sends; prefer them when a test is about what Post's answers look like. See `sandbox/README.md`. `SandboxResponseTest` reads them, and some Feature tests do as well.
 
 ## Refreshing
 

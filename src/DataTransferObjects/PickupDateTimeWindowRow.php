@@ -13,7 +13,7 @@ class PickupDateTimeWindowRow extends Data
     public function __construct(
         #[WithCast(PlcDateTimeCast::class)]
         public readonly string $Date,
-        public readonly string $TimeFrom,
-        public readonly string $TimeTo,
+        public readonly ?string $TimeFrom,
+        public readonly ?string $TimeTo,
     ) {}
 }

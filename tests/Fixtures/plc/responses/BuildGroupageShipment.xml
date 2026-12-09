@@ -1,0 +1,8 @@
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+   <s:Body>
+      <BuildGroupageShipmentResponse xmlns="http://post.ondot.at">
+         <errorCode>SN#10099</errorCode>
+         <errorMessage>Musterfehler für eine Sammelsendung</errorMessage>
+      </BuildGroupageShipmentResponse>
+   </s:Body>
+</s:Envelope>

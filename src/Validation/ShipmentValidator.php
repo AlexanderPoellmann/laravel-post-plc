@@ -19,6 +19,8 @@ final readonly class ShipmentValidator
 {
     private const string DATETIME_PATTERN = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/D';
 
+    private const int REFERENCE_MAX_LENGTH = 50;
+
     public function __construct(
         private CustomsRequirementResolver $customsRequirementResolver,
         private AddressValidator $addressValidator = new AddressValidator,
@@ -50,6 +52,25 @@ final readonly class ShipmentValidator
         $this->validateReturnOptions($shipment, $result);
         $this->validateWeightRequirements($shipment, $result);
         $this->validateCustoms($shipment, $result);
+
+        return $result;
+    }
+
+    /**
+     * The shared shipment reference that PostPlcShippingAdapter sends as Number
+     * and OUShipperReference1. Post's answer carries no shipment number, so the
+     * reference is the only way to cancel or look up the shipment later: it is
+     * required, and limited to the 50 characters of Number.
+     */
+    public function validateReference(?string $reference): ValidationResult
+    {
+        $result = new ValidationResult;
+
+        if ($reference === null || trim($reference) === '') {
+            $result->add('shipment.reference_required', 'reference', 'A shipment reference is required: it is sent as Number, which is needed to cancel the shipment or look it up in PLC.');
+        } elseif (mb_strlen($reference) > self::REFERENCE_MAX_LENGTH) {
+            $result->add('shipment.reference_length', 'reference', sprintf('The shipment reference may not exceed %d characters, the limit of Number.', self::REFERENCE_MAX_LENGTH));
+        }
 
         return $result;
     }
@@ -111,7 +132,7 @@ final readonly class ShipmentValidator
 
                 if ($collo->ColloCodeList !== null) {
                     foreach ($collo->ColloCodeList as $codeIndex => $code) {
-                        if (mb_strlen($code->Code) > 50) {
+                        if ($code->Code !== null && mb_strlen($code->Code) > 50) {
                             $result->add('collo.code_too_long', sprintf('ColloList.%s.ColloCodeList.%s.Code', $colloIndex, $codeIndex), 'Collo code may not exceed 50 characters.');
                         }
                     }
@@ -120,8 +141,14 @@ final readonly class ShipmentValidator
                 if ($collo->ColloArticleList !== null) {
                     foreach ($collo->ColloArticleList as $articleIndex => $article) {
                         $base = sprintf('ColloList.%s.ColloArticleList.%s', $colloIndex, $articleIndex);
-                        if (mb_strlen($article->ArticleName) > 100) {
+                        // The schema allows both to be nil in Post's answers, but a request needs them.
+                        if ($article->ArticleName === null) {
+                            $result->add('article.required', $base.'.ArticleName', 'ArticleName is required.');
+                        } elseif (mb_strlen($article->ArticleName) > 100) {
                             $result->add('article.max_length', $base.'.ArticleName', 'ArticleName may not exceed 100 characters.');
+                        }
+                        if ($article->CustomsOptionID === null) {
+                            $result->add('article.required', $base.'.CustomsOptionID', 'CustomsOptionID is required.');
                         }
                         if ($article->ArticleNumber !== null && mb_strlen($article->ArticleNumber) > 20) {
                             $result->add('article.max_length', $base.'.ArticleNumber', 'ArticleNumber may not exceed 20 characters.');
@@ -410,7 +437,10 @@ final readonly class ShipmentValidator
     /** @param list<string> $currencies */
     private function validateCustomsArticle(ColloArticleRow $article, string $path, array &$currencies, ValidationResult $result): void
     {
-        $this->requireValue($article->ArticleName, $path.'.ArticleName', $result);
+        // A missing ArticleName is already reported as article.required.
+        if ($article->ArticleName !== null) {
+            $this->requireValue($article->ArticleName, $path.'.ArticleName', $result);
+        }
 
         if ($article->CustomsOptionID === CustomsOptions::Dokumente) {
             return;

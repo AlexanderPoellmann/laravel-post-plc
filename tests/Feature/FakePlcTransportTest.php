@@ -100,6 +100,7 @@ it('fakes the transport for the facade and every container-resolved service', fu
             sender: new Address('Musterabsender GmbH', 'Musterstraße', '1010', 'Wien', 'AT', houseNumber: '1'),
             recipient: new Address('Musterempfänger', 'Musterstraße', '1030', 'Wien', 'AT', houseNumber: '2'),
             parcels: [new Parcel(1000)],
+            reference: 'ORDER-1',
         ));
     PlcFacade::request(ServiceMethods::ImportShipment, ['Number' => 'ORDER-4'], asRow: true);
 
@@ -128,6 +129,7 @@ it('reaches the clients and services resolved before LaravelPostPlc::fake()', fu
         sender: new Address('Musterabsender GmbH', 'Musterstraße', '1010', 'Wien', 'AT', houseNumber: '1'),
         recipient: new Address('Musterempfänger', 'Musterstraße', '1030', 'Wien', 'AT', houseNumber: '2'),
         parcels: [new Parcel(1000)],
+        reference: 'ORDER-1',
     ));
     $storeB->request(ServiceMethods::PerformEndOfDay, []);
 

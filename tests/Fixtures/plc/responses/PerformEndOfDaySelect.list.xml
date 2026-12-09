@@ -1,0 +1,19 @@
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+   <s:Body>
+      <PerformEndOfDaySelectResponse xmlns="http://post.ondot.at">
+         <PerformEndOfDaySelectResult i:nil="true" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/>
+         <errorList xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+            <ErrorRow>
+               <Code>SN#10020</Code>
+               <Message>Es wurde keine Sendung mit den übergebenen Parametern gefunden.</Message>
+               <Reference>1000000000000000000052</Reference>
+            </ErrorRow>
+            <ErrorRow>
+               <Code i:nil="true"/>
+               <Message>Musterfehler ohne Code und Referenz</Message>
+               <Reference i:nil="true"/>
+            </ErrorRow>
+         </errorList>
+      </PerformEndOfDaySelectResponse>
+   </s:Body>
+</s:Envelope>

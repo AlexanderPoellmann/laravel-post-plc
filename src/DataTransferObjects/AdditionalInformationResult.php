@@ -9,7 +9,7 @@ use Spatie\LaravelData\Data;
 class AdditionalInformationResult extends Data
 {
     public function __construct(
-        public readonly string $ThirdPartyID,
-        public readonly string $Name,
+        public readonly ?string $ThirdPartyID,
+        public readonly ?string $Name,
     ) {}
 }

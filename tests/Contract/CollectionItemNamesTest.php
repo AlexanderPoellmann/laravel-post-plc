@@ -147,8 +147,14 @@ function arrayItemOf(DOMElement $type, string $element): ?array
 
 it('finds the SoapCollectionCast item names the package relies on', function (): void {
     expect(array_unique(array_column(soapCollectionCasts(), 'item')))
-        ->toContain('ColloRow', 'ColloCodeRow', 'ColloArticleRow', 'string', 'AdditionalInformationResult')
-        ->and(soapCollectionCasts())->toHaveKey('CarrierServiceRow::$FeatureList');
+        ->toContain('ColloRow', 'ColloCodeRow', 'ColloArticleRow', 'string', 'AdditionalInformationResult', 'CancelShipmentResult', 'CarrierServiceRow', 'PickupDateTimeWindowRow', 'ErrorRow')
+        ->and(soapCollectionCasts())->toHaveKeys([
+            'CarrierServiceRow::$FeatureList',
+            'CancelShipmentsResult::$CancelShipmentsResult',
+            'GetAllowedServicesForCountryResult::$GetAllowedServicesForCountryResult',
+            'GetAvailableTimeWindowsForPickupOrderResult::$GetAvailableTimeWindowsForPickupOrderResult',
+            'PerformEndOfDaySelectResult::$errorList',
+        ]);
 });
 
 it('unwraps each SOAP collection by the item element of its ArrayOf type', function (string $class, string $property, string $item): void {

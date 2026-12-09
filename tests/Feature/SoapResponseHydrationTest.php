@@ -103,14 +103,20 @@ it('hydrates tracking codes from the ColloCodeRow items of a Post-shaped respons
         }
     }
 })->with([
+    // The shapes of Post's sandbox answers (tests/Fixtures/plc/sandbox): OUCarrierThirdPartyID is nil,
+    // and a parcel to DE carries the partner's 122201 code before Post's 213 code.
     '1 parcel with 1 code' => [[
-        [['CODE-1A', '1', 'OEPAG']],
+        [['1000000000000010110300', 213, null]],
     ]],
     '1 parcel with 2 codes' => [[
-        [['CODE-1A', '1', 'OEPAG'], ['CODE-1B', '2', 'OEPAG']],
+        [['010000000000000000510115', 122201, null], ['1000000000000060802760', 213, null]],
+    ]],
+    '2 parcels with 1 code each' => [[
+        [['1000000000000020110300', 213, null]],
+        [['1000000000000030110300', 213, null]],
     ]],
     '2 parcels with 2 codes each' => [[
-        [['CODE-1A', '1', 'OEPAG'], ['CODE-1B', '2', 'OEPAG']],
-        [['CODE-2A', '1', 'OEPAG'], ['CODE-2B', '2', 'OEPAG']],
+        [['010000000000000000510115', 122201, null], ['1000000000000060802760', 213, null]],
+        [['010000000000000000520115', 122201, null], ['1000000000000070802760', 213, null]],
     ]],
 ]);

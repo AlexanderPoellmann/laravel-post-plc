@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\DataTransferObjects;
 
+use AlexanderPoellmann\LaravelPostPlc\Casts\PlcDecimalCast;
 use AlexanderPoellmann\LaravelPostPlc\Casts\SoapCollectionCast;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Attributes\WithCast;
@@ -13,12 +14,13 @@ use Spatie\LaravelData\DataCollection;
 class ColloRow extends Data
 {
     public function __construct(
+        #[WithCast(PlcDecimalCast::class)]
         public readonly ?float $Weight,
         public readonly ?int $Length,
         public readonly ?int $Width,
         public readonly ?int $Height,
         #[WithCast(SoapCollectionCast::class, 'ColloCodeRow')]
-        #[DataCollectionOf(ColloCode::class)]
+        #[DataCollectionOf(ColloCodeRow::class)]
         public readonly ?DataCollection $ColloCodeList,
         #[WithCast(SoapCollectionCast::class, 'ColloArticleRow')]
         #[DataCollectionOf(ColloArticleRow::class)]

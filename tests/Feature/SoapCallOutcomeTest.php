@@ -14,6 +14,8 @@ use AlexanderPoellmann\LaravelPostPlc\Transport\SoapPlcTransport;
 
 const OUTCOME_TEST_LOCATION = 'https://plc.example.com/Post.Webservice/ShippingService.svc/secure';
 
+const WCF_DISPATCHER = 'http://schemas.microsoft.com/net/2005/12/windowscommunicationfoundation/dispatcher';
+
 function outcomeOf(SoapClient $client, ServiceMethods $method, bool $trace = false): PlcRequestException
 {
     $payload = $method === ServiceMethods::ImportShipment ? ['row' => []] : [];
@@ -120,6 +122,32 @@ it('classifies a SOAP Fault answer by its faultcode', function (string $body, st
     'Client subcode' => [soapFaultEnvelope('s:Client.Authentication'), 's:Client.Authentication', PlcCallOutcome::Rejected],
     'Server' => [soapFaultEnvelope('s:Server'), 's:Server', PlcCallOutcome::Unknown],
     'WCF InternalServiceFault' => [soapFaultEnvelope('a:InternalServiceFault', ' xmlns:a="http://schemas.microsoft.com/net/2005/12/windowscommunicationfoundation/dispatcher"'), 'a:InternalServiceFault', PlcCallOutcome::Unknown],
+])->with('operations');
+
+it('classifies a fault of WCF\'s dispatcher by the namespace and local name of its faultcode', function (string $body, string $errorCode, PlcCallOutcome $outcome, ServiceMethods $method): void {
+    $exception = outcomeOf(ScriptedPlcSoapClient::answering($body), $method);
+
+    expect($exception->errorCode)->toBe($errorCode)
+        ->and($exception->outcome)->toBe($outcome)
+        ->and($exception->mayHaveCreatedShipment())->toBe($outcome === PlcCallOutcome::Unknown && $method->createsShipment());
+})->with([
+    // The message never reached the operation.
+    'DeserializationFailed' => [soapFaultEnvelope('a:DeserializationFailed', ' xmlns:a="'.WCF_DISPATCHER.'"'), 'a:DeserializationFailed', PlcCallOutcome::Rejected],
+    'ActionNotSupported' => [soapFaultEnvelope('a:ActionNotSupported', ' xmlns:a="'.WCF_DISPATCHER.'"'), 'a:ActionNotSupported', PlcCallOutcome::Rejected],
+    'InvalidMessage' => [soapFaultEnvelope('a:InvalidMessage', ' xmlns:a="'.WCF_DISPATCHER.'"'), 'a:InvalidMessage', PlcCallOutcome::Rejected],
+    'another prefix' => [soapFaultEnvelope('wcf:DeserializationFailed', ' xmlns:wcf="'.WCF_DISPATCHER.'"'), 'wcf:DeserializationFailed', PlcCallOutcome::Rejected],
+    'prefix declared on the envelope' => [
+        '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:d="'.WCF_DISPATCHER.'"><s:Body><s:Fault><faultcode>d:InvalidMessage</faultcode><faultstring xml:lang="de-AT">Der Vorgang konnte nicht ausgeführt werden.</faultstring></s:Fault></s:Body></s:Envelope>',
+        'd:InvalidMessage',
+        PlcCallOutcome::Rejected,
+    ],
+    // The operation ran, or the code is not the dispatcher's.
+    'InternalServiceFault' => [soapFaultEnvelope('a:InternalServiceFault', ' xmlns:a="'.WCF_DISPATCHER.'"'), 'a:InternalServiceFault', PlcCallOutcome::Unknown],
+    'DeserializationFailed in another namespace' => [soapFaultEnvelope('a:DeserializationFailed', ' xmlns:a="http://example.com/faults"'), 'a:DeserializationFailed', PlcCallOutcome::Unknown],
+    'the dispatcher namespace as another prefix\'s, not the faultcode\'s' => [soapFaultEnvelope('a:DeserializationFailed', ' xmlns:a="http://example.com/faults" xmlns:b="'.WCF_DISPATCHER.'"'), 'a:DeserializationFailed', PlcCallOutcome::Unknown],
+    'an undeclared prefix' => [soapFaultEnvelope('a:DeserializationFailed'), 'a:DeserializationFailed', PlcCallOutcome::Unknown],
+    'no prefix' => [soapFaultEnvelope('DeserializationFailed'), 'DeserializationFailed', PlcCallOutcome::Unknown],
+    'another local name in the dispatcher namespace' => [soapFaultEnvelope('a:DeserializationFailedSoon', ' xmlns:a="'.WCF_DISPATCHER.'"'), 'a:DeserializationFailedSoon', PlcCallOutcome::Unknown],
 ])->with('operations');
 
 it('reports an undecodable answer to an operation that creates no shipment as unknown', function (string $body): void {
