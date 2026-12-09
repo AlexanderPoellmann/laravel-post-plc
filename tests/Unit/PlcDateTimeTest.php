@@ -92,7 +92,14 @@ it('rejects an unknown time zone when the formatter is used', function (string $
     config()->set('post-plc.timezone', $timezone);
 
     expect(fn () => PlcDateTime::format('2025-01-31'))->toThrow(InvalidPlcConfiguration::class, "[{$timezone}]");
-})->with(['Europe/Atlantis', '+01:00', '']);
+})->with(['Europe/Atlantis', '+01:00']);
+
+it('uses Europe/Vienna when the configured time zone is unset or blank', function (?string $timezone): void {
+    config()->set('post-plc.timezone', $timezone);
+
+    expect(PlcDateTime::format('2025-01-31T12:05:42Z'))->toBe('2025-01-31T13:05:42')
+        ->and(PlcDateTime::format('2025-07-31T12:05:42Z'))->toBe('2025-07-31T14:05:42');
+})->with(['null' => [null], 'empty' => [''], 'blank' => ['   ']]);
 
 it('validates strings without needing a valid time zone', function (): void {
     config()->set('post-plc.timezone', 'Europe/Atlantis');

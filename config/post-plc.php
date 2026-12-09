@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 return [
     /*
-     * The profile that container-resolved services use. null or empty uses
-     * the top-level account below.
+     * A blank value, empty after trimming (such as PLC_TIMEOUT= in .env),
+     * counts as unset for every setting, as null does: the fallback or default
+     * applies.
+     */
+
+    /*
+     * The profile that container-resolved services use. When it is unset,
+     * they use the top-level account below.
      */
     'default_profile' => env('PLC_PROFILE'),
 
@@ -31,15 +37,16 @@ return [
 
     /*
      * PLC expects dates in Austrian local time without an offset. Dates are
-     * converted to this time zone before they are sent.
+     * converted to this time zone, Europe/Vienna when unset, before they are
+     * sent.
      */
     'timezone' => env('PLC_TIMEZONE', 'Europe/Vienna'),
 
     /*
      * The PLC service addresses, sent as SoapClient's location. A WSDL address
      * (ending in ?wsdl) is rejected. They must use https; plain http is
-     * accepted only for localhost, 127.0.0.1 and [::1]. null or blank uses the
-     * default address.
+     * accepted only for localhost, 127.0.0.1 and [::1]. When unset, the default
+     * addresses apply.
      */
     'endpoints' => [
         'production' => env('PLC_ENDPOINT', 'https://plc.post.at/Post.Webservice/ShippingService.svc/secure'),
@@ -49,8 +56,7 @@ return [
     /*
      * SOAP client settings, shared by all profiles. Timeouts are whole seconds,
      * at least 1, and trace is true or false. Another value throws
-     * InvalidPlcConfiguration; null or blank (such as PLC_TIMEOUT= in .env)
-     * uses the default.
+     * InvalidPlcConfiguration; unset uses the default.
      *
      * With trace enabled, PlcResponse and PlcRequestException carry the raw
      * request and response XML, which contains credentials and label data.
@@ -58,7 +64,7 @@ return [
      * memory until the next call.
      */
     'soap' => [
-        // null or blank: the WSDL bundled with the package. Otherwise a local path or an https URL.
+        // Unset: the WSDL bundled with the package. Otherwise a local path or an https URL.
         'wsdl' => env('PLC_WSDL'),
         // The longest wait for the connection to PLC.
         'connect_timeout' => env('PLC_CONNECT_TIMEOUT', 10),
@@ -71,9 +77,10 @@ return [
     /*
      * Named profiles for applications with several stores, tenants or
      * contracts. Each profile must set client_id, org_unit_id and
-     * org_unit_guid; they are never taken from the top-level settings.
+     * org_unit_guid; they are never taken from the top-level settings, so a
+     * blank one is missing.
      * identifier, sandbox and endpoints fall back to the top-level settings
-     * when a profile leaves them unset or blank.
+     * when a profile leaves them unset.
      */
     'profiles' => [
         // 'store-b' => [

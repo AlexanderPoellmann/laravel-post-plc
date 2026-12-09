@@ -34,7 +34,7 @@ Before you upgrade:
 - The adapter's tracking number is the parcel number (`NumberTypeID` `213`), with the parcel's other codes in `TrackingNumber::$aliases` ([UPGRADING](UPGRADING.md#tracking-numbers-of-parcels-with-several-codes)).
 - Each profile must set `client_id`, `org_unit_id` and `org_unit_guid`; an unknown profile throws `InvalidPlcConfiguration` ([UPGRADING](UPGRADING.md#profiles-no-longer-inherit-credentials)).
 - Credentials and `identifier` are checked against the PLC schema, and every call checks that the credentials are set ([UPGRADING](UPGRADING.md#credential-formats-are-validated)).
-- Booleans and whole numbers in the configuration are parsed strictly, and an array or object where a scalar belongs throws ([UPGRADING](UPGRADING.md#configuration-values-are-parsed-strictly)).
+- Booleans and whole numbers in the configuration are parsed strictly, an array or object where a scalar belongs throws, and a blank value counts as unset ([UPGRADING](UPGRADING.md#configuration-values-are-parsed-strictly)).
 - `identifier` no longer falls back to `config('app.name')` ([UPGRADING](UPGRADING.md#identifier-no-longer-defaults-to-appname)).
 - Remove the cases for codes the PLC mapping file no longer lists or marks discontinued: product `66`, services `020` and `047`, and `PDFZPL2` ([UPGRADING](UPGRADING.md#products-services-and-printer-languages-follow-the-plc-mapping-file)).
 - Rename `PostProductCodes::Kleinpaket` (legacy code `12`) to `KleinpaketLegacy`.

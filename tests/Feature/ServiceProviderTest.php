@@ -85,6 +85,36 @@ it('falls back to the legacy services configuration', function (): void {
         ->and($configuration->endpoint())->toBe('https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure');
 });
 
+it('reads the legacy credentials when the top-level ones are blank, as when they are unset', function (string $blank): void {
+    config()->set('post-plc.client_id', $blank);
+    config()->set('post-plc.org_unit_id', $blank);
+    config()->set('post-plc.org_unit_guid', $blank);
+    config()->set('services.post-plc.client-id', '423456');
+    config()->set('services.post-plc.org-unit-id', '854321');
+    config()->set('services.post-plc.org-unit-guid', '00000000-0000-0000-0000-000000000004');
+
+    $configuration = PlcConfiguration::fromConfig();
+
+    expect($configuration->clientId)->toBe('423456')
+        ->and($configuration->orgUnitId)->toBe('854321')
+        ->and($configuration->orgUnitGuid)->toBe('00000000-0000-0000-0000-000000000004')
+        ->and($configuration->isConfigured())->toBeTrue();
+})->with(['empty' => [''], 'blank' => ['   ']]);
+
+it('treats blank top-level and legacy credentials as missing', function (string $blank): void {
+    config()->set('post-plc.client_id', $blank);
+    config()->set('post-plc.org_unit_id', $blank);
+    config()->set('post-plc.org_unit_guid', $blank);
+    config()->set('services.post-plc.client-id', $blank);
+    config()->set('services.post-plc.org-unit-id', $blank);
+    config()->set('services.post-plc.org-unit-guid', $blank);
+
+    $configuration = PlcConfiguration::fromConfig();
+
+    expect($configuration->credentials())->toBe(['clientID' => '', 'orgUnitID' => '', 'orgUnitGuid' => ''])
+        ->and($configuration->isConfigured())->toBeFalse();
+})->with(['empty' => [''], 'blank' => ['   ']]);
+
 it('identifies cached capabilities by the service address', function (): void {
     $configuration = PlcConfiguration::fromConfig();
 

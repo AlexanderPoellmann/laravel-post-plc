@@ -294,9 +294,10 @@ it('rejects a default_profile that is not a string', function (mixed $value): vo
     'a boolean' => [true],
 ]);
 
-it('reads the top-level settings when default_profile is null or empty', function (?string $value): void {
+it('reads the top-level settings when default_profile is null or blank', function (?string $value): void {
     config()->set('post-plc.default_profile', $value);
     config()->set('post-plc.client_id', '223456');
 
-    expect(PlcConfiguration::fromConfig()->clientId)->toBe('223456');
-})->with(['null' => [null], 'empty' => ['']]);
+    expect(PlcConfiguration::fromConfig()->clientId)->toBe('223456')
+        ->and(PlcConfiguration::fromConfig()->profile)->toBeNull();
+})->with(['null' => [null], 'empty' => [''], 'blank' => ['   ']]);

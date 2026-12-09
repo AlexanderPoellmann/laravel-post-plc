@@ -78,6 +78,8 @@ final readonly class PlcConfiguration
             if ($profile !== null && ! is_string($profile)) {
                 throw InvalidPlcConfiguration::invalidType('post-plc.default_profile', 'a string', get_debug_type($profile));
             }
+
+            $profile = ConfigValue::isBlank($profile) ? null : $profile;
         }
 
         if ($profile === null || $profile === '') {
@@ -188,12 +190,13 @@ final readonly class PlcConfiguration
             : ConfigValue::bool('post-plc.sandbox', $value, false);
     }
 
-    /** The key's value, falling back to the legacy key, or an empty string. */
+    /** The key's value; when it is unset or blank, the legacy key's value, then an empty string. */
     private static function topLevelString(string $key, string $legacyKey): string
     {
-        return ConfigValue::string($key, config($key))
-            ?? ConfigValue::string($legacyKey, config($legacyKey))
-            ?? '';
+        return self::firstFilled([
+            $key => config($key),
+            $legacyKey => config($legacyKey),
+        ]) ?? '';
     }
 
     /** post-plc.endpoints.{$environment}; when it is unset or blank, the PLC service address. */

@@ -128,14 +128,14 @@ A profile name cannot contain a dot. `config()` reads the dot as a nested key, s
 
 ### Configuration values are parsed strictly
 
-Booleans and whole numbers in the configuration are no longer cast the way PHP casts them. `sandbox`, `soap.trace` and `capabilities.cache.enabled` must be true or false, and `soap.timeout`, `soap.connect_timeout` and `capabilities.cache.ttl` must be whole numbers; [Endpoints, WSDL and timeouts](README.md#endpoints-wsdl-and-timeouts) lists the accepted values. Any other value throws `InvalidPlcConfiguration`. `null` and a blank string count as unset.
+Booleans and whole numbers in the configuration are no longer cast the way PHP casts them. `sandbox`, `soap.trace` and `capabilities.cache.enabled` must be true or false, and `soap.timeout`, `soap.connect_timeout` and `capabilities.cache.ttl` must be whole numbers; [Endpoints, WSDL and timeouts](README.md#endpoints-wsdl-and-timeouts) lists the accepted values. Any other value throws `InvalidPlcConfiguration`. A blank value counts as unset for every setting, as `null` does. Profile credentials are never inherited, so a blank one is missing.
 
 | Value | 0.2.x | Now |
 |---|---|---|
 | `sandbox` `"false"`, `"off"`, `"no"` (for example from a database or JSON) | `true` | `false` |
 | `sandbox` `"maybe"` | `true` | `InvalidPlcConfiguration` |
 | `capabilities.cache.ttl` `"6h"` | `6` (seconds) | `InvalidPlcConfiguration` |
-| A blank value, such as `PLC_TIMEOUT=` in `.env` or `''` from a database | the PHP cast: `0`, `false` or `''` | as if unset: the default, or for a profile's `sandbox` and `endpoints`, the top-level setting |
+| A blank value, such as `PLC_TIMEOUT=` in `.env` or `''` from a database | the PHP cast: `0`, `false` or `''` | as if unset: the fallback or default, such as `services.post-plc.client-id` for `PLC_CLIENT_ID=` or `Europe/Vienna` for `PLC_TIMEZONE=`; a blank profile credential is missing |
 
 Values that come through `env()` are rarely affected, because `env()` already turns `"true"` and `"false"` into booleans. Check profiles you load from a database or JSON.
 
@@ -330,7 +330,7 @@ If you published the configuration, add the new section (the defaults apply when
 
 ```php
 'soap' => [
-    // null or blank: the WSDL bundled with the package. Otherwise a local path or an https URL.
+    // Unset: the WSDL bundled with the package. Otherwise a local path or an https URL.
     'wsdl' => env('PLC_WSDL'),
     // The longest wait for the connection to PLC.
     'connect_timeout' => env('PLC_CONNECT_TIMEOUT', 10),

@@ -64,7 +64,7 @@ The legacy `services.post-plc` configuration remains supported as a fallback.
 | `PLC_CAPABILITIES_CACHE` | `capabilities.cache.enabled` | `true` |
 | `PLC_CAPABILITIES_CACHE_TTL` | `capabilities.cache.ttl` | `21600` seconds |
 
-All keys are under `post-plc`. For `identifier`, `sandbox`, the endpoints, `soap.*` and `capabilities.cache.*`, `null` and a blank value, such as `PLC_TIMEOUT=` in `.env`, count as unset.
+All keys are under `post-plc`. A blank value, such as `PLC_TIMEOUT=` in `.env`, counts as unset for every setting, as `null` does: the default in the table applies. Profile credentials are never inherited, so a blank one is missing (see [Multiple PLC accounts / profiles](#multiple-plc-accounts--profiles)).
 
 ### Endpoints, WSDL and timeouts
 
@@ -76,7 +76,7 @@ All keys are under `post-plc`. For `identifier`, `sandbox`, the endpoints, `soap
 ],
 
 'soap' => [
-    // null or blank: the WSDL bundled with the package. Otherwise a local path or an https URL.
+    // Unset: the WSDL bundled with the package. Otherwise a local path or an https URL.
     'wsdl' => env('PLC_WSDL'),
     // The longest wait for the connection to PLC.
     'connect_timeout' => env('PLC_CONNECT_TIMEOUT', 10),
@@ -87,7 +87,7 @@ All keys are under `post-plc`. For `identifier`, `sandbox`, the endpoints, `soap
 ],
 ```
 
-The endpoints are the PLC service addresses, sent as `SoapClient`'s `location`. `PLC_SANDBOX` selects one, and a profile can override them with its own `endpoints`. A blank endpoint counts as unset. A value that is not a URL with a host, or that is a WSDL or XSD address (`?wsdl`, `?singleWsdl`, `?wsdl=…`, `?xsd=…`), throws `InvalidPlcConfiguration` when the configuration loads.
+The endpoints are the PLC service addresses, sent as `SoapClient`'s `location`. `PLC_SANDBOX` selects one, and a profile can override them with its own `endpoints`. A value that is not a URL with a host, or that is a WSDL or XSD address (`?wsdl`, `?singleWsdl`, `?wsdl=…`, `?xsd=…`), throws `InvalidPlcConfiguration` when the configuration loads.
 
 Every endpoint, top level and profile, must use `https`, because every request carries your credentials and the recipient's data. Plain `http` is accepted only for `localhost`, `127.0.0.1` and `[::1]`, such as a local proxy or test server. The same rule applies to a `PLC_WSDL` that is a URL; a local path is not affected.
 
@@ -500,7 +500,7 @@ PLC profile [store-b] does not define org_unit_guid.
 
 The top-level configuration reads `client_id`, `org_unit_id` and `org_unit_guid` from `post-plc.*`, falling back to `services.post-plc.client-id`, `org-unit-id` and `org-unit-guid`. Empty top-level credentials are allowed: `isConfigured()` is then `false`, and `assertConfigured()` throws.
 
-`default_profile` (`PLC_PROFILE`) names the profile that container-resolved services use. `null` or an empty value uses the top-level account.
+`default_profile` (`PLC_PROFILE`) names the profile that container-resolved services use. When it is unset, they use the top-level account.
 
 ### Formats
 

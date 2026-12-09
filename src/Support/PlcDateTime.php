@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\Support;
 
+use AlexanderPoellmann\LaravelPostPlc\Configuration\ConfigValue;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\InvalidPlcConfiguration;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -20,6 +21,9 @@ use InvalidArgumentException;
 final class PlcDateTime
 {
     public const string WIRE_FORMAT = 'Y-m-d\TH:i:s';
+
+    /** Used when post-plc.timezone is unset or blank. */
+    private const string DEFAULT_TIMEZONE = 'Europe/Vienna';
 
     /** WIRE_FORMAT as a pattern: no offset, no fractional seconds. */
     private const string WIRE_PATTERN = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/D';
@@ -107,7 +111,11 @@ final class PlcDateTime
 
     private static function zone(?string $timezone): DateTimeZone
     {
-        $name = $timezone ?? config('post-plc.timezone', 'Europe/Vienna');
+        $name = $timezone ?? config('post-plc.timezone');
+
+        if ($timezone === null && ConfigValue::isBlank($name)) {
+            $name = self::DEFAULT_TIMEZONE;
+        }
 
         if (is_string($name) && isset(self::$zones[$name])) {
             return self::$zones[$name];
