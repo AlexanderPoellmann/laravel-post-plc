@@ -94,10 +94,13 @@ class PlcSoapClient extends SoapClient
         bool $oneWay = false,
         ?string $uriParserClass = null,
     ): ?string {
+        $arguments = [$request, $location, $action, $version, $oneWay];
+
+        // PHP 8.5 added $uriParserClass to SoapClient::__doRequest().
         if (PHP_VERSION_ID >= 80500) {
-            return parent::__doRequest($request, $location, $action, $version, $oneWay, $uriParserClass);
+            $arguments[] = $uriParserClass;
         }
 
-        return parent::__doRequest($request, $location, $action, $version, $oneWay);
+        return parent::__doRequest(...$arguments);
     }
 }
