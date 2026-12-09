@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\PlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\ImportShipmentResult;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
@@ -107,6 +108,44 @@ it('fakes the transport for the facade and every container-resolved service', fu
     $fake->assertSentCount(2);
     $fake->assertSent(ServiceMethods::ImportShipment, static fn (array $payload): bool => ($payload['row']['Number'] ?? null) === 'ORDER-4');
     $fake->assertSent(ServiceMethods::ImportShipment, static fn (array $payload): bool => $payload['row']['DeliveryServiceThirdPartyID'] === '10');
+});
+
+it('reaches the clients and services resolved before LaravelPostPlc::fake()', function (): void {
+    config()->set('post-plc.profiles.store-b', [
+        'client_id' => '223456',
+        'org_unit_id' => '754321',
+        'org_unit_guid' => '00000000-0000-0000-0000-000000000002',
+        'sandbox' => true,
+    ]);
+    $adapter = app(PostPlcShippingAdapter::class)->forProduct(PostProductCodes::PaketOesterreich);
+    $storeB = app(LaravelPostPlc::class)->forProfile('store-b');
+
+    $fake = PlcFacade::fake([
+        'ImportShipmentResult' => ['ColloRow' => [['ColloCodeList' => ['ColloCodeRow' => [['Code' => '1000000000000000000121', 'NumberTypeID' => 213]]]]]],
+    ]);
+
+    $result = $adapter->createShipment(new Shipment(
+        sender: new Address('Musterabsender GmbH', 'Musterstraße', '1010', 'Wien', 'AT', houseNumber: '1'),
+        recipient: new Address('Musterempfänger', 'Musterstraße', '1030', 'Wien', 'AT', houseNumber: '2'),
+        parcels: [new Parcel(1000)],
+    ));
+    $storeB->request(ServiceMethods::PerformEndOfDay, []);
+
+    expect(array_map(strval(...), $result->trackingNumbers))->toBe(['1000000000000000000121']);
+    $fake->assertSentCount(2);
+    $fake->assertSent(ServiceMethods::PerformEndOfDay, static fn (array $payload): bool => $payload === []);
+});
+
+it('keeps a transport that was passed to the client explicitly', function (): void {
+    $explicit = new FakePlcTransport(['errorCode' => null]);
+    $client = new LaravelPostPlc(transport: $explicit);
+
+    $fake = PlcFacade::fake();
+    $client->request(ServiceMethods::PerformEndOfDay, []);
+    $client->forProfile(PlcConfiguration::fromConfig())->request(ServiceMethods::PerformEndOfDay, []);
+
+    $explicit->assertSentCount(2);
+    $fake->assertNothingSent();
 });
 
 it('accepts a handler, or nothing, in LaravelPostPlc::fake()', function (): void {

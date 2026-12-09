@@ -7,6 +7,7 @@ use AlexanderPoellmann\LaravelPostPlc\Classes\Shipment;
 use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\PlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\DataTransferObjects\FeatureRow;
+use AlexanderPoellmann\LaravelPostPlc\Enums\PlcCallOutcome;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
@@ -157,8 +158,36 @@ it('reports a return rejected with an errorCode as PlcRequestException with the 
         expect($exception->method)->toBe($method)
             ->and($exception->errorCode)->toBe('SN#10005')
             ->and($exception->errorMessage)->toBe('Ungültige KundenID')
-            ->and($exception->response?->result)->toBe(['errorCode' => 'SN#10005', 'errorMessage' => 'Ungültige KundenID']);
+            ->and($exception->response?->result)->toBe(['errorCode' => 'SN#10005', 'errorMessage' => 'Ungültige KundenID'])
+            ->and($exception->outcome)->toBe(PlcCallOutcome::Rejected)
+            ->and($exception->mayHaveCreatedShipment())->toBeFalse();
     }
+})->with('return operations');
+
+it('reports a return whose errorCode comes with tracking codes as a shipment that may exist', function (string $operation, ServiceMethods $method): void {
+    $response = [
+        $method->value.'Result' => ['ColloRow' => [['ColloCodeList' => ['ColloCodeRow' => [['Code' => '1000000000000000000111', 'NumberTypeID' => 213]]]]]],
+        'pdfData' => 'JVBERi0xLjQK',
+        'errorCode' => 'SN#10047',
+        'errorMessage' => 'Es konnte kein korrekter Zustellfrächter ermittelt werden.',
+    ];
+
+    try {
+        createReturn($operation, new FakePlcTransport($response));
+        test()->fail('Expected a PlcRequestException.');
+    } catch (PlcRequestException $exception) {
+        expect($exception->method)->toBe($method)
+            ->and($exception->outcome)->toBe(PlcCallOutcome::Unknown)
+            ->and($exception->mayHaveCreatedShipment())->toBeTrue()
+            ->and($exception->response?->result)->toBe($response)
+            ->and($exception->getMessage())->toContain('together with tracking codes 1000000000000000000111; the shipment may exist.');
+    }
+
+    unset($response[$method->value.'Result']);
+
+    expect(fn () => createReturn($operation, new FakePlcTransport($response)))->toThrow(
+        fn (PlcRequestException $exception) => expect($exception->outcome)->toBe(PlcCallOutcome::Rejected),
+    );
 })->with('return operations');
 
 it('reports a SOAP fault of a return as PlcRequestException', function (string $operation, ServiceMethods $method): void {
@@ -167,6 +196,8 @@ it('reports a SOAP fault of a return as PlcRequestException', function (string $
 
     expect(fn () => createReturn($operation, new SoapPlcTransport(new RecordingSoapClientFactory($client))))->toThrow(
         fn (PlcRequestException $exception) => expect($exception->method)->toBe($method)
-            ->and($exception->getPrevious())->toBe($fault),
+            ->and($exception->getPrevious())->toBe($fault)
+            ->and($exception->outcome)->toBe(PlcCallOutcome::Unknown)
+            ->and($exception->mayHaveCreatedShipment())->toBeTrue(),
     );
 })->with('return operations');

@@ -12,6 +12,7 @@ use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
 use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
+use Illuminate\Contracts\Support\Arrayable;
 use Spatie\LaravelData\Exceptions\CannotCreateData;
 
 it('hydrates the response DTO for a successful import', function (ServiceMethods $method, string $dataClass): void {
@@ -151,14 +152,49 @@ it('guards toData() for shipment-creating operations only', function (): void {
     expect(fn () => $client->toData(ImportShipmentResult::class))->toThrow(CannotCreateData::class);
 });
 
-it('rejects an endpoint that is a WSDL address when the configuration loads', function (string $key, string $value): void {
+it('guards toArray() and toCollection() for shipment-creating operations only', function (): void {
+    $unreadable = new class implements Arrayable
+    {
+        public function toArray(): array
+        {
+            throw new RuntimeException('cannot normalise');
+        }
+    };
+    $client = new LaravelPostPlc(transport: new FakePlcTransport($unreadable));
+
+    $client->request(ServiceMethods::ImportShipment, []);
+    expect(fn () => $client->toArray())->toThrow(
+        fn (PlcResponseException $exception) => expect($exception->response)->toBe($client->getResponse())
+            ->and($exception->getPrevious()?->getMessage())->toBe('cannot normalise'),
+    )
+        ->and(fn () => $client->toCollection())->toThrow(PlcResponseException::class);
+
+    $client->request(ServiceMethods::CancelShipments, []);
+    expect(fn () => $client->toArray())->toThrow(RuntimeException::class, 'cannot normalise');
+});
+
+it('rejects an endpoint that is not a service address when the configuration loads', function (string $key, string $value, string $message): void {
     config()->set($key, $value);
 
-    expect(fn () => PlcConfiguration::fromConfig())->toThrow(InvalidPlcConfiguration::class, $value);
+    expect(fn () => PlcConfiguration::fromConfig())->toThrow(InvalidPlcConfiguration::class, $message);
 })->with([
-    'production' => ['post-plc.endpoints.production', 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl'],
-    'sandbox' => ['post-plc.endpoints.sandbox', 'https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc?WSDL'],
+    'production WSDL' => ['post-plc.endpoints.production', 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl', '"https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl" is a WSDL address'],
+    'sandbox WSDL' => ['post-plc.endpoints.sandbox', 'https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc?WSDL', 'is a WSDL address'],
+    'single WSDL' => ['post-plc.endpoints.production', 'https://plc.post.at/Post.Webservice/ShippingService.svc?singleWsdl', 'is a WSDL address'],
+    'WSDL part' => ['post-plc.endpoints.production', 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl=wsdl0', 'is a WSDL address'],
+    'XSD' => ['post-plc.endpoints.sandbox', 'https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc?xsd=xsd0', 'is a WSDL address'],
+    'empty' => ['post-plc.endpoints.sandbox', '', 'The PLC sandbox endpoint "" is not a service address. post-plc.endpoints.sandbox (PLC_SANDBOX_ENDPOINT)'],
+    'blank' => ['post-plc.endpoints.production', '   ', 'The PLC production endpoint "   " is not a service address. post-plc.endpoints.production (PLC_ENDPOINT)'],
+    'no scheme' => ['post-plc.endpoints.production', 'plc.post.at/Post.Webservice/ShippingService.svc/secure', 'is not a service address'],
+    'other scheme' => ['post-plc.endpoints.production', 'ftp://plc.post.at/Post.Webservice/ShippingService.svc/secure', 'is not a service address'],
+    'no host' => ['post-plc.endpoints.sandbox', 'https:///DataService/Post.Webservice/ShippingService.svc/secure', 'is not a service address'],
 ]);
+
+it('accepts a service address without /secure, for example behind a proxy', function (): void {
+    config()->set('post-plc.endpoints.sandbox', 'http://plc-proxy.example.com:8080/ShippingService.svc');
+
+    expect(PlcConfiguration::fromConfig()->endpoint())->toBe('http://plc-proxy.example.com:8080/ShippingService.svc');
+});
 
 it('rejects a profile endpoint that is a WSDL address', function (): void {
     config()->set('post-plc.profiles.store-b', ['endpoints' => ['production' => 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl']]);

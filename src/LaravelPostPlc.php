@@ -32,7 +32,6 @@ class LaravelPostPlc
         protected ?PlcTransport $transport = null,
     ) {
         $this->configuration ??= PlcConfiguration::fromConfig();
-        $this->transport ??= app(PlcTransport::class);
     }
 
     /** The service address requests are sent to. */
@@ -90,7 +89,8 @@ class LaravelPostPlc
     /**
      * @param  Data|array<string, mixed>  $data
      *
-     * @throws PlcRequestException when the call fails
+     * @throws PlcRequestException when the call fails; its outcome says whether Post may have carried it out
+     * @throws PlcResponseException when Post answered a shipment-creating call, but the answer could not be decoded
      */
     public function request(ServiceMethods $method, Data|array $data, bool $asRow = false): PlcResponse
     {
@@ -100,7 +100,7 @@ class LaravelPostPlc
         $payload = PayloadNormalizer::request($data);
         $payload = $asRow ? ['row' => $payload] : $payload;
 
-        $this->response = $this->transport->call($this->endpoint(), $method, $payload);
+        $this->response = $this->transport()->call($this->endpoint(), $method, $payload);
 
         return $this->response;
     }
@@ -126,14 +126,23 @@ class LaravelPostPlc
         return $this->method;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * The raw answer, normalised to arrays. It is not hydrated: if you hydrate
+     * it yourself, keep getResponse() until you are done, or use toObject().
+     *
+     * @return array<string, mixed>
+     *
+     * @throws PlcResponseException when the response of a shipment-creating call cannot be read
+     */
     public function toArray(): array
     {
-        if ($this->response === null) {
+        $response = $this->response;
+
+        if ($response === null) {
             return [];
         }
 
-        return $this->response->toArray();
+        return $this->readingShipmentResponse(static fn (): array => $response->toArray());
     }
 
     /** @return Collection<string, mixed> */
@@ -178,6 +187,16 @@ class LaravelPostPlc
         };
 
         return $this->readingShipmentResponse(fn (): Data => $dataClass::from($this->toArray()));
+    }
+
+    /**
+     * The transport bound in the container when the call is made, unless one
+     * was passed to the constructor. Resolving it late lets
+     * LaravelPostPlc::fake() reach clients that already exist.
+     */
+    private function transport(): PlcTransport
+    {
+        return $this->transport ?? app(PlcTransport::class);
     }
 
     /**

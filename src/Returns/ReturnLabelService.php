@@ -28,7 +28,7 @@ final readonly class ReturnLabelService
 
     /**
      * @throws ShipmentValidationException before contacting Post
-     * @throws PlcRequestException when Post rejects the shipment or the call fails
+     * @throws PlcRequestException when Post rejects the shipment or the call fails; check $outcome or mayHaveCreatedShipment() before resending
      * @throws PlcResponseException when Post created the shipment but its response cannot be read
      */
     public function createLabel(ShipmentRow $shipment, ?AllowedServices $allowedServices = null): ImportShipmentResult
@@ -44,7 +44,7 @@ final readonly class ReturnLabelService
 
     /**
      * @throws ShipmentValidationException before contacting Post
-     * @throws PlcRequestException when Post rejects the shipment or the call fails
+     * @throws PlcRequestException when Post rejects the shipment or the call fails; check $outcome or mayHaveCreatedShipment() before resending
      * @throws PlcResponseException when Post created the shipment but its response cannot be read
      */
     public function createQr(ShipmentRow $shipment, ?AllowedServices $allowedServices = null): ImportShipmentAndGenerateBarcodeResult
@@ -76,7 +76,8 @@ final readonly class ReturnLabelService
     private function assertAccepted(PlcResponse $response, ?string $errorCode, ?string $errorMessage): void
     {
         if ($errorCode !== null && $errorCode !== '') {
-            throw new PlcRequestException($response->method, $errorCode, $errorMessage, $response);
+            // Rejected, or Unknown when the answer also carries tracking codes or documents.
+            throw PlcRequestException::fromErrorAnswer($response, $errorCode, $errorMessage);
         }
     }
 

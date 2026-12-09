@@ -2,14 +2,18 @@
 
 declare(strict_types=1);
 
+use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\PlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\SoapClientFactory;
+use AlexanderPoellmann\LaravelPostPlc\Enums\PlcCallOutcome;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
+use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlcServiceProvider;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\RecordingSoapClientFactory;
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap\ScriptedSoapClient;
 use AlexanderPoellmann\LaravelPostPlc\Transport\DefaultSoapClientFactory;
 use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
+use AlexanderPoellmann\LaravelPostPlc\Transport\PlcSoapClient;
 use AlexanderPoellmann\LaravelPostPlc\Transport\SoapPlcTransport;
 
 const TRANSPORT_TEST_LOCATION = 'https://plc.example.com/Post.Webservice/ShippingService.svc/secure';
@@ -96,6 +100,7 @@ it('converts a SoapFault into a PlcRequestException', function (bool $trace): vo
             ->and($exception->errorMessage)->toBe('Der Dienst ist nicht verfügbar.')
             ->and($exception->getPrevious())->toBe($fault)
             ->and($exception->response)->toBeNull()
+            ->and($exception->outcome)->toBe(PlcCallOutcome::Unknown)
             ->and($exception->getMessage())->toBe('ImportShipment failed [s:Server]: Der Dienst ist nicht verfügbar.')
             ->and($exception->requestXml)->toBe($trace ? '<request>ImportShipment</request>' : null)
             ->and($exception->responseXml)->toBe($trace ? '<response>ImportShipment</response>' : null);
@@ -126,34 +131,76 @@ it('lets exceptions other than SoapFault through unchanged', function (): void {
         ->toThrow(LogicException::class, 'no response queued');
 });
 
-it('sets the documented SoapClient options from the configuration', function (): void {
+it('sets the documented SoapClient options from the configuration', function (bool $trace): void {
     config()->set('post-plc.soap.connect_timeout', 4);
-    config()->set('post-plc.soap.trace', true);
+    config()->set('post-plc.soap.trace', $trace);
 
+    // The client always traces: the transport decides whether the XML is exposed.
     expect(DefaultSoapClientFactory::fromConfig()->options(TRANSPORT_TEST_LOCATION))->toBe([
         'location' => TRANSPORT_TEST_LOCATION,
         'soap_version' => SOAP_1_1,
         'exceptions' => true,
         'encoding' => 'UTF-8',
         'features' => SOAP_SINGLE_ELEMENT_ARRAYS,
-        'cache_wsdl' => WSDL_CACHE_BOTH,
+        'cache_wsdl' => WSDL_CACHE_MEMORY,
         'connection_timeout' => 4,
         'keep_alive' => true,
         'trace' => true,
     ]);
-});
+})->with(['tracing' => true, 'not tracing' => false]);
 
-it('builds a SoapClient on the bundled WSDL without network access', function (): void {
+it('caches only a configured WSDL on disk, never the bundled one', function (?string $wsdl, int $cache): void {
+    expect((new DefaultSoapClientFactory)->options(TRANSPORT_TEST_LOCATION, $wsdl)['cache_wsdl'])->toBe($cache);
+})->with([
+    'bundled, implicit' => [null, WSDL_CACHE_MEMORY],
+    'bundled' => [SoapPlcTransport::bundledWsdl(), WSDL_CACHE_MEMORY],
+    'configured path' => ['/srv/plc/ShippingService.wsdl', WSDL_CACHE_BOTH],
+    'configured URL' => ['https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl', WSDL_CACHE_BOTH],
+]);
+
+it('builds a PlcSoapClient on the bundled WSDL without network access', function (): void {
     $client = (new DefaultSoapClientFactory)->make(SoapPlcTransport::bundledWsdl(), TRANSPORT_TEST_LOCATION);
 
-    expect($client)->toBeInstanceOf(SoapClient::class)
+    expect($client)->toBeInstanceOf(PlcSoapClient::class)
         ->and(implode("\n", $client->__getFunctions()))->toContain('ImportShipmentResponse ImportShipment(ImportShipment $parameters)');
 });
+
+it('sends to the configured service address, not to the address in the WSDL', function (): void {
+    $client = new class(SoapPlcTransport::bundledWsdl(), (new DefaultSoapClientFactory)->options(PlcConfiguration::SANDBOX_ENDPOINT)) extends PlcSoapClient
+    {
+        public ?string $sentTo = null;
+
+        protected function send(string $request, string $location, string $action, int $version, bool $oneWay = false, ?string $uriParserClass = null): ?string
+        {
+            $this->sentTo = $location;
+
+            throw new LogicException('Not sent.');
+        }
+    };
+
+    expect(fn () => $client->__soapCall('PerformEndOfDay', [[]]))->toThrow(LogicException::class, 'Not sent.')
+        ->and($client->sentTo)->toBe('https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure')
+        ->and((string) file_get_contents(SoapPlcTransport::bundledWsdl()))->not->toContain('abn-plc.post.at');
+});
+
+it('resolves a relative PLC_WSDL against the application, not the working directory', function (string $configured, string $expected): void {
+    config()->set('post-plc.soap.wsdl', $configured);
+
+    expect(SoapPlcTransport::fromConfig()->wsdl())->toBe($expected === 'base_path' ? base_path($configured) : $expected);
+})->with([
+    'relative' => ['resources/plc/ShippingService.wsdl', 'base_path'],
+    'absolute' => ['/srv/plc/ShippingService.wsdl', '/srv/plc/ShippingService.wsdl'],
+    'absolute on Windows' => ['C:\\plc\\ShippingService.wsdl', 'C:\\plc\\ShippingService.wsdl'],
+    'URL' => ['https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl', 'https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl'],
+]);
 
 it('binds a replaceable SoapClientFactory and builds the transport from the configuration', function (): void {
     config()->set('post-plc.soap.wsdl', '/srv/plc/ShippingService.wsdl');
     config()->set('post-plc.soap.timeout', 5);
     $factory = new RecordingSoapClientFactory(ScriptedSoapClient::returning(null));
+
+    // The test case replaces the factory with one that refuses to build clients; register the package's bindings again.
+    app()->register(LaravelPostPlcServiceProvider::class, force: true);
 
     expect(app(SoapClientFactory::class))->toBeInstanceOf(DefaultSoapClientFactory::class);
 

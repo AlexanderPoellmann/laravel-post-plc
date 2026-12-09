@@ -5,34 +5,32 @@ declare(strict_types=1);
 namespace AlexanderPoellmann\LaravelPostPlc\Transport;
 
 use AlexanderPoellmann\LaravelPostPlc\Contracts\SoapClientFactory;
-use SoapClient;
 
 final readonly class DefaultSoapClientFactory implements SoapClientFactory
 {
     public function __construct(
         private int $connectTimeout = 10,
-        private bool $trace = false,
     ) {}
 
     public static function fromConfig(): self
     {
         return new self(
             connectTimeout: (int) config('post-plc.soap.connect_timeout', 10),
-            trace: (bool) config('post-plc.soap.trace', false),
         );
     }
 
-    public function make(string $wsdl, string $location): SoapClient
+    public function make(string $wsdl, string $location): PlcSoapClient
     {
-        return new SoapClient($wsdl, $this->options($location));
+        return new PlcSoapClient($wsdl, $this->options($location, $wsdl));
     }
 
     /**
      * The SoapClient options for a service address.
      *
+     * @param  string|null  $wsdl  the WSDL the client loads; null is the bundled one
      * @return array<string, mixed>
      */
-    public function options(string $location): array
+    public function options(string $location, ?string $wsdl = null): array
     {
         return [
             'location' => $location,
@@ -41,10 +39,14 @@ final readonly class DefaultSoapClientFactory implements SoapClientFactory
             'encoding' => 'UTF-8',
             // A list with one item is returned as a one-element array, not as the item itself.
             'features' => SOAP_SINGLE_ELEMENT_ARRAYS,
-            'cache_wsdl' => WSDL_CACHE_BOTH,
+            // The bundled WSDL keeps its path across package versions, so a disk cache would
+            // outlive an upgrade. Parsing it locally is cheap; the memory cache ends with the worker.
+            'cache_wsdl' => $wsdl === null || $wsdl === SoapPlcTransport::bundledWsdl() ? WSDL_CACHE_MEMORY : WSDL_CACHE_BOTH,
             'connection_timeout' => $this->connectTimeout,
             'keep_alive' => true,
-            'trace' => $this->trace,
+            // Always on: the HTTP status of a failed call is only readable from the traced
+            // response headers. The transport exposes the XML only when post-plc.soap.trace is set.
+            'trace' => true,
         ];
     }
 }

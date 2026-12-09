@@ -37,7 +37,7 @@ final class PlcSoapFake
             {
                 $this->client->requestedWsdl = $wsdl;
                 $this->client->requestedLocation = $location;
-                $this->client->requestedOptions = $this->default->options($location);
+                $this->client->requestedOptions = $this->default->options($location, $wsdl);
 
                 return $this->client;
             }

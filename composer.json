@@ -38,6 +38,9 @@
         "phpstan/phpstan-phpunit": "^2.0",
         "spatie/laravel-ray": "^1.35"
     },
+    "suggest": {
+        "phpunit/phpunit": "Required to use the FakePlcTransport assertions"
+    },
     "autoload": {
         "psr-4": {
             "AlexanderPoellmann\\LaravelPostPlc\\": "src/"

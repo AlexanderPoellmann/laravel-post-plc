@@ -17,7 +17,7 @@ final readonly class PlcConfiguration
      * @param  string  $productionEndpoint  the production service address, sent as SoapClient's location
      * @param  string  $sandboxEndpoint  the sandbox service address, sent as SoapClient's location
      *
-     * @throws InvalidPlcConfiguration when an endpoint is a WSDL address (…?wsdl)
+     * @throws InvalidPlcConfiguration when an endpoint is empty, not an http(s) URL with a host, or a WSDL or XSD address (…?wsdl)
      */
     public function __construct(
         public string $identifier,
@@ -93,8 +93,21 @@ final readonly class PlcConfiguration
 
     private static function assertServiceAddress(string $environment, string $endpoint, string $example): void
     {
-        if (preg_match('/\?(?:single)?wsdl$/i', trim($endpoint)) === 1) {
+        $address = trim($endpoint);
+
+        if ($address === '') {
+            throw InvalidPlcConfiguration::invalidEndpoint($environment, $endpoint, $example);
+        }
+
+        if (preg_match('/[?&](?:single)?wsdl|[?&]xsd=/i', $address) === 1) {
             throw InvalidPlcConfiguration::wsdlEndpoint($environment, $endpoint, $example);
+        }
+
+        $scheme = parse_url($address, PHP_URL_SCHEME);
+        $host = parse_url($address, PHP_URL_HOST);
+
+        if (! is_string($scheme) || ! in_array(strtolower($scheme), ['http', 'https'], true) || ! is_string($host) || $host === '') {
+            throw InvalidPlcConfiguration::invalidEndpoint($environment, $endpoint, $example);
         }
     }
 }

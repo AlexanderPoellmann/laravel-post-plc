@@ -46,6 +46,10 @@ class LaravelPostPlc extends Facade
      * spirit of Http::fake(). $response is what every call returns (an array
      * or object), or a callable that receives the method and payload.
      *
+     * Clients the container built before resolve the transport for every
+     * call, so they use the fake as well. A transport passed explicitly to
+     * new LaravelPostPlc(transport: ...) is not replaced.
+     *
      * @param  array<array-key, mixed>|object|callable|null  $response
      */
     public static function fake(array|object|callable|null $response = null): FakePlcTransport

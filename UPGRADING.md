@@ -2,7 +2,7 @@
 
 The package is pre-1.0, so a minor release can contain breaking changes. Each section lists what to change when moving between two versions. Newer sections come first.
 
-## From 0.1.x to 0.2.0
+## From 0.2.x to 0.3.0
 
 ### The endpoints are service addresses
 
@@ -13,7 +13,7 @@ The package is pre-1.0, so a minor release can contain breaking changes. Each se
 | production | `https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl` | `https://plc.post.at/Post.Webservice/ShippingService.svc/secure` |
 | sandbox | `https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc?wsdl` | `https://abn-plc.post.at/DataService/Post.Webservice/ShippingService.svc/secure` |
 
-A value that still ends in `?wsdl` is not converted. It throws `InvalidPlcConfiguration` when the configuration loads, with a message that names the value and the expected form. Check your `.env`, a published `config/post-plc.php` and every profile's `endpoints`. If you never set these values, there is nothing to do.
+A value that still ends in `?wsdl` is not converted. It throws `InvalidPlcConfiguration` when the configuration loads, with a message that names the value and the expected form. So do an empty value, a value that is not an `http` or `https` URL with a host, and other WSDL or XSD addresses such as `?singleWsdl`, `?wsdl=wsdl0` or `?xsd=xsd0`. Check your `.env`, a published `config/post-plc.php` and every profile's `endpoints`. If you never set these values, there is nothing to do.
 
 ### The WSDL is bundled
 
@@ -45,7 +45,7 @@ If you published the configuration, add the new section (the defaults apply when
 | `$response->errorCode` (magic property) | `$response->toArray()['errorCode']` or `LaravelPostPlc::toArray()` |
 | `$response->trace()` | `$response->requestXml`, `$response->responseXml` (with `PLC_TRACE=true`) |
 
-`PlcResponse` also has `method`, `location` and `trackingCodes()`. `toArray()`, `toCollection()`, `toData()` and `toObject()` on the client are unchanged.
+`PlcResponse` also has `method`, `location` and `trackingCodes()`. `toArray()`, `toCollection()`, `toData()` and `toObject()` on the client keep their signatures. `toArray()`/`toCollection()` return the new list shapes (see above), and `toData()`/`toObject()` throw `PlcResponseException` for shipment-creating operations (see below).
 
 ### `ricorocks-digital-agency/soap` was removed
 
@@ -75,7 +75,7 @@ public function call(string $endpoint, ServiceMethods $method, array $payload): 
 public function call(string $location, ServiceMethods $method, array $payload): AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
 ```
 
-`$location` is the service address. Return `new PlcResponse($method, $location, $result)` and throw `PlcRequestException` when the call fails. To change only how `SoapClient` is built, bind your own `AlexanderPoellmann\LaravelPostPlc\Contracts\SoapClientFactory` instead.
+`$location` is the service address. Return `new PlcResponse($method, $location, $result)` and throw `PlcRequestException` when the call fails, with the `outcome` that describes the failure (see below; `PlcRequestException::fromSoapFault()` defaults to `PlcCallOutcome::Unknown`). To change only how `SoapClient` is built, bind your own `AlexanderPoellmann\LaravelPostPlc\Contracts\SoapClientFactory` instead. Return the package's `AlexanderPoellmann\LaravelPostPlc\Transport\PlcSoapClient` (or a subclass) from it: with a plain `SoapClient`, every `SoapFault` is reported with the outcome `Unknown`.
 
 The test helper `FakePlcTransport` moved from the package's tests to `AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport`. Its calls are recorded under `location` instead of `endpoint`.
 
@@ -88,3 +88,39 @@ Invalid base64 PDF data in the adapter used to throw `PlcRequestException` with 
 `PlcRequestException` has a new optional `$response` (`?PlcResponse`). It is set when Post answered with an `errorCode`. The constructor's existing three arguments are unchanged.
 
 `ReturnLabelService::createLabel()` and `createQr()` now throw `PlcRequestException` when the response contains an `errorCode`, as the adapter does. Before, they returned the DTO and left the check to the caller.
+
+### `PlcRequestException` has an outcome
+
+`PlcRequestException` no longer means that Post did not carry out the request. Its new `$outcome` (`AlexanderPoellmann\LaravelPostPlc\Enums\PlcCallOutcome`) says what happened:
+
+| Outcome | Meaning | What to do |
+|---|---|---|
+| `NotSent` | Post never received a complete request (WSDL not loadable, refused before sending, no connection). | Send it again. |
+| `Rejected` | Post answered and did not carry it out (an `errorCode` without tracking codes or shipment documents, a SOAP `Client` fault, HTTP 401, 403, 404, 405 or 415). | Fix the cause, then send it again. |
+| `Unknown` | Post may have carried it out (a timeout or broken connection after sending, HTTP 408, 429 or 5xx, a SOAP `Server` fault, an `errorCode` that comes with tracking codes or shipment documents). | Look it up in PLC before sending it again. |
+
+`$exception->mayHaveCreatedShipment()` is `true` for `Unknown` on the five shipment-creating operations. If your code retries on every `PlcRequestException`, retry only on `NotSent`, and on `Rejected` after fixing the cause:
+
+```php
+// Before
+} catch (PlcRequestException $exception) {
+    $this->release(60);
+}
+
+// Now
+} catch (PlcRequestException $exception) {
+    if ($exception->mayHaveCreatedShipment()) {
+        // Look the shipment up in PLC before sending it again.
+    } elseif ($exception->outcome === PlcCallOutcome::NotSent) {
+        $this->release(60);
+    }
+}
+```
+
+The constructor has a new last parameter, `PlcCallOutcome $outcome = PlcCallOutcome::Rejected`, so existing calls with an `errorCode` keep their meaning. `PlcRequestException::fromSoapFault()` has a new last parameter `$outcome`, which defaults to `Unknown`.
+
+Further changes in the same direction:
+
+- When the shipping adapter or `ReturnLabelService` receives an `errorCode` together with tracking codes or shipment documents, the `PlcRequestException` has the outcome `Unknown` and says that the shipment may exist.
+- When `SoapClient` cannot decode Post's answer to a shipment-creating operation (a value the schema does not allow, a truncated or non-SOAP body), `request()` and `call()` throw `PlcResponseException` instead of `PlcRequestException`. `$exception->response->result` is then `null` and `$exception->response->responseXml` holds the raw answer, even without `PLC_TRACE`. `toArray()` and `toCollection()` are guarded like `toData()`.
+- With `PLC_TRACE=true`, a fault raised before sending no longer carries the XML of the previous call: `requestXml` and `responseXml` are `null`.

@@ -83,7 +83,7 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
     }
 
     /**
-     * @throws PlcRequestException when Post rejects the shipment or the call fails
+     * @throws PlcRequestException when Post rejects the shipment or the call fails; check $outcome or mayHaveCreatedShipment() before resending
      * @throws PlcResponseException when Post created the shipment but its response cannot be read
      */
     public function createShipment(Shipment $shipment): ShipmentResult
@@ -114,7 +114,8 @@ final readonly class PostPlcShippingAdapter implements Carrier, CreatesShipments
         $result = $this->client->toData(ImportShipmentResult::class);
 
         if ($result->errorCode !== null && $result->errorCode !== '') {
-            throw new PlcRequestException(ServiceMethods::ImportShipment, $result->errorCode, $result->errorMessage, $response);
+            // Rejected, or Unknown when the answer also carries tracking codes or documents.
+            throw PlcRequestException::fromErrorAnswer($response, $result->errorCode, $result->errorMessage);
         }
 
         // From here on the shipment exists at Post: nothing may lose the response.

@@ -57,12 +57,12 @@ The legacy `services.post-plc` configuration remains supported as a fallback.
 ],
 ```
 
-- **Endpoints** are the PLC service addresses; `PLC_SANDBOX` selects one. They are sent as `SoapClient`'s `location`. A profile can override them with its own `endpoints`. A WSDL address (ending in `?wsdl`) is rejected with `InvalidPlcConfiguration`.
-- **WSDL:** the package ships Post's WSDL and XSDs in `resources/wsdl/` and loads them locally, so no schema is downloaded from Post at runtime. Set `PLC_WSDL` to a path or URL to use another copy, for example `https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl`.
-- **Timeouts** are in seconds. `connect_timeout` limits the connection to Post; `timeout` limits the wait for Post's response (it sets `default_socket_timeout` for the duration of the call). Creating a shipment can take several seconds, so do not set `timeout` too low: a timeout after Post received the request can leave a shipment you do not know about.
-- **Trace:** with `PLC_TRACE=true`, `PlcResponse` and `PlcRequestException` carry the raw request and response XML. The XML contains your credentials and the label data, so enable it only for debugging and do not log it unfiltered.
+- **Endpoints** are the PLC service addresses; `PLC_SANDBOX` selects one. They are sent as `SoapClient`'s `location`. A profile can override them with its own `endpoints`. An empty value, a value that is not an `http` or `https` URL with a host, and a WSDL or XSD address (`?wsdl`, `?singleWsdl`, `?wsdl=…`, `?xsd=…`) are rejected with `InvalidPlcConfiguration` when the configuration loads.
+- **WSDL:** the package ships Post's WSDL and XSDs in `resources/wsdl/` and loads them locally, so no schema is downloaded from Post at runtime. Set `PLC_WSDL` to a path or URL to use another copy, for example `https://plc.post.at/Post.Webservice/ShippingService.svc?wsdl`. A relative path is resolved against the application's base path.
+- **Timeouts** are in seconds. `connect_timeout` limits the connection to Post; `timeout` limits the wait for Post's response (it sets `default_socket_timeout` for the duration of the call). Creating a shipment can take several seconds, so do not set `timeout` too low: a timeout after Post received the request can leave a shipment you do not know about (outcome `Unknown`, see [Errors and recovery](#errors-and-recovery)). Connections are kept alive, so a long-running worker can reuse a connection that Post has closed in the meantime; when that close races a request, the call fails with "Error Fetching http headers" and is reported as `Unknown` as well.
+- **Trace:** with `PLC_TRACE=true`, `PlcResponse` and `PlcRequestException` carry the raw request and response XML. The XML contains your credentials and the label data, so enable it only for debugging and do not log it unfiltered. Without it, the raw answer to a shipment-creating call is still kept when it cannot be decoded (see [Errors and recovery](#errors-and-recovery)).
 
-`soap.*` applies to all profiles. The `SoapClient` is created by the `SoapClientFactory` contract (`DefaultSoapClientFactory` by default, with `SOAP_SINGLE_ELEMENT_ARRAYS`, WSDL caching and keep-alive); bind your own implementation to change the client options.
+`soap.*` applies to all profiles. The `SoapClient` is created by the `SoapClientFactory` contract (`DefaultSoapClientFactory` by default, which builds the package's `PlcSoapClient` with `SOAP_SINGLE_ELEMENT_ARRAYS` and keep-alive; the bundled WSDL is cached in memory only, a configured `PLC_WSDL` in memory and on disk). Bind your own implementation to change the client options. Return a `PlcSoapClient` from it, or a subclass: with a plain `SoapClient` the package cannot tell whether a failed request reached Post (see [Errors and recovery](#errors-and-recovery)).
 
 ## Shared shipping contracts
 
@@ -114,7 +114,7 @@ The adapter supports PDF, ZPL2, PDFZPL2 and None through `ImportShipment`. JPEG,
 
 Weights are converted from grams to kilograms. Dimensions are rounded up from millimeters to whole centimeters. The shared reference maps to both PLC `Number` and `OUShipperReference1`, so it must satisfy the 50-character `Number` limit. The shipping date maps to `ShippingDateTimeFrom`, converted to Austrian local time and sent without an offset: a shipping date of `2026-09-25 10:30:00 UTC` is sent as `2026-09-25T12:30:00` (see [Dates and time zone](#dates-and-time-zone)).
 
-The adapter runs `ShipmentValidator` before sending and throws `ShipmentValidationException` for invalid PLC input. A missing product throws `LogicException`; invalid product or printer configuration throws `InvalidArgumentException`. PLC error responses and failed calls throw `PlcRequestException`. When Post created the shipment but the answer cannot be read (for example invalid PDF encoding), the adapter throws `PlcResponseException`; see [Errors and recovery](#errors-and-recovery). Creation is not automatically retried. Use the native shipment API below for customs articles, additional services, return settings and other PLC fields that the shared shipment cannot express.
+The adapter runs `ShipmentValidator` before sending and throws `ShipmentValidationException` for invalid PLC input. A missing product throws `LogicException`; invalid product or printer configuration throws `InvalidArgumentException`. PLC error responses and failed calls throw `PlcRequestException`, whose `outcome` says whether the shipment may exist. When Post created the shipment but the answer cannot be read (for example invalid PDF encoding), the adapter throws `PlcResponseException`; see [Errors and recovery](#errors-and-recovery). Creation is not automatically retried. Use the native shipment API below for customs articles, additional services, return settings and other PLC fields that the shared shipment cannot express.
 
 Laravel registers the concrete adapter as a scoped service under the shared `shipping.adapters` tag. It does not bind `Carrier` or any capability interface globally, so applications can discover both Post and DPD adapters and select the needed concrete service:
 
@@ -318,7 +318,7 @@ $result = app(ReturnLabelService::class)->createLabel($returnShipment);
 $pdf = $result->pdfData;
 ```
 
-For an Austrian sender and Austrian return recipient, the factory defaults to `Retourpaket` (`28`) and a PDF printer. The service validates the shipment before sending it. A response with an `errorCode` throws `PlcRequestException`; a response that cannot be read throws `PlcResponseException` (see [Errors and recovery](#errors-and-recovery)).
+For an Austrian sender and Austrian return recipient, the factory defaults to `Retourpaket` (`28`) and a PDF printer. The service validates the shipment before sending it. A response with an `errorCode` throws `PlcRequestException` (outcome `Unknown` when it also carries tracking codes or shipment documents); a response that cannot be read throws `PlcResponseException` (see [Errors and recovery](#errors-and-recovery)).
 
 ### QR / paperless domestic return
 
@@ -440,22 +440,31 @@ Use `ColloArticleRow::documents()` and `ColloArticleRow::goods()` for customs co
 
 ## Errors and recovery
 
-The package throws two exceptions for PLC calls:
+A PLC call that does not succeed throws one of two exceptions. `PlcRequestException::$outcome` (`AlexanderPoellmann\LaravelPostPlc\Enums\PlcCallOutcome`) says what happened to the request:
 
-| Exception | Meaning | Retry? |
-|---|---|---|
-| `PlcRequestException` | Post did not carry out the request: it answered with an `errorCode`, or the call failed (a `SoapFault`, available as `getPrevious()`). `errorCode` and `errorMessage` describe the problem; `$response` holds Post's answer when there is one. | After fixing the cause. A timeout or connection error is also reported here; for a shipment-creating call, check in PLC whether the shipment was created before sending it again. |
-| `PlcResponseException` | Post **accepted** a shipment-creating request (`ImportShipment`, `ImportShipmentAndGenerateBarcode`, `ImportShipmentReturnImage`, `ImportShipmentForce`, `CompleteGroupageShipment`), but the answer could not be turned into DTOs or labels. The shipment exists. | **No.** A retry creates a duplicate shipment. Recover the result instead. |
+| Exception | Outcome | What happened | What to do |
+|---|---|---|---|
+| `PlcRequestException` | `PlcCallOutcome::NotSent` | Post never received a complete request: the WSDL could not be loaded, `SoapClient` refused the request before sending it, or no connection could be made (connection refused, connect timeout, TLS handshake, invalid address). | Send it again. Nothing was carried out. |
+| `PlcRequestException` | `PlcCallOutcome::Rejected` | Post answered and did not carry out the request: an `errorCode` without tracking codes or shipment documents, a SOAP `Client` fault, or HTTP 401, 403, 404, 405 or 415. | Fix the cause (`errorCode`, `errorMessage`), then send it again. |
+| `PlcRequestException` | `PlcCallOutcome::Unknown` | Post may have carried out the request: the connection broke or timed out after the request was sent, HTTP 408, 429 or 5xx, a SOAP `Server` fault, an answer that could not be decoded (for operations that create no shipment), or an `errorCode` that comes together with tracking codes or shipment documents. | **Look the shipment up in PLC before sending it again.** Sending it blindly can create a duplicate. |
+| `PlcResponseException` | | Post answered a shipment-creating request (`ImportShipment`, `ImportShipmentAndGenerateBarcode`, `ImportShipmentReturnImage`, `ImportShipmentForce`, `CompleteGroupageShipment`), but the answer could not be decoded or turned into DTOs or labels. The shipment exists. | **Do not retry.** A retry creates a duplicate shipment. Recover the result from the exception. |
+
+`$exception->mayHaveCreatedShipment()` is `true` when the outcome is `Unknown` and the operation creates shipments. For other operations, an `Unknown` outcome only means the request may have been carried out.
+
+`PlcRequestException` carries `$method`, `$outcome`, `$errorCode` and `$errorMessage` (Post's `errorCode` and `errorMessage`, or the fault code and fault string, with the `SoapFault` as `getPrevious()`), and `$response` when Post answered with an `errorCode`. With `PLC_TRACE=true`, `$requestXml` and `$responseXml` hold the XML of the failed call; a fault raised before sending carries neither.
+
+The outcome comes from the package's `PlcSoapClient`, which `DefaultSoapClientFactory` builds. If your own `SoapClientFactory` returns a plain `SoapClient`, the package cannot tell when a fault was raised, so every `SoapFault` of the call is `Unknown`.
 
 `PlcResponseException` carries:
 
-- `$exception->response`: the complete `PlcResponse`. `$exception->response->result` is what `SoapClient` returned, including the label data; `$exception->response->toArray()` gives it as an array.
-- `$exception->trackingCodes`: every tracking code found in the answer (every `Code` below a `ColloCodeList`), collected without the DTOs.
-- `$exception->method` and `getPrevious()`, the error that stopped the hydration.
+- `$exception->response`: the complete `PlcResponse`. `$exception->response->result` is what `SoapClient` returned, including the label data; `$exception->response->toArray()` gives it as an array. When `SoapClient` could not decode the answer at all, `result` is `null` and `$exception->response->responseXml` holds the raw answer, even without `PLC_TRACE`.
+- `$exception->trackingCodes`: every tracking code found in the answer (every `Code` below a `ColloCodeList`), collected without the DTOs, from the raw answer if necessary.
+- `$exception->method` and `getPrevious()`, the error that stopped the decoding or hydration.
 
 Its message lists the tracking codes and never contains label data, so it can be logged.
 
 ```php
+use AlexanderPoellmann\LaravelPostPlc\Enums\PlcCallOutcome;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
 
@@ -463,21 +472,29 @@ try {
     $result = $adapter->createShipment($shipment);
 } catch (PlcResponseException $exception) {
     // The shipment exists. Store what Post returned and fix the reading later.
-    $raw = $exception->response->toArray();
-
     $order->update([
         'tracking_numbers' => $exception->trackingCodes,
-        'plc_response' => $raw, // contains pdfData / zplLabelData
+        'plc_response' => $exception->response->result === null
+            ? $exception->response->responseXml // the raw answer, which could not be decoded
+            : $exception->response->toArray(),  // contains pdfData / zplLabelData
     ]);
 
     report($exception);
 } catch (PlcRequestException $exception) {
-    // Post rejected the shipment or the call failed: nothing was created
-    // (check PLC after a timeout), so it can be corrected and sent again.
+    match ($exception->outcome) {
+        // Nothing reached Post: send it again.
+        PlcCallOutcome::NotSent => $order->update(['plc_state' => 'retry']),
+        // Post refused it: correct the data, then send it again.
+        PlcCallOutcome::Rejected => $order->update(['plc_state' => 'rejected', 'plc_error' => $exception->errorMessage]),
+        // Post may have created it: look it up in PLC before sending it again.
+        PlcCallOutcome::Unknown => $order->update(['plc_state' => 'check_in_plc']),
+    };
 }
 ```
 
-For the PDF label, use `$raw['pdfData']` (base64) or `$raw['zplLabelData']`. The same applies to `toObject()`, `toData()` for these operations, and `ReturnLabelService::createLabel()`/`createQr()`.
+For the label, use `pdfData` (base64) or `zplLabelData` from `$exception->response->toArray()`. The same applies to `toObject()`, `toData()`, `toArray()` and `toCollection()` for these operations, and to `ReturnLabelService::createLabel()`/`createQr()`.
+
+`toArray()` and `toCollection()` return the raw answer without hydrating it. If you hydrate it yourself (for example `ImportShipmentResult::from($client->toArray())`), your code runs outside the package's guard: keep `getResponse()` until you are done, or use `toObject()`.
 
 ## Testing your application
 
@@ -500,7 +517,7 @@ $plc->assertSent(ServiceMethods::ImportShipment, fn (array $payload): bool => $p
 $plc->assertSentCount(1);
 ```
 
-`fake()` binds the fake into the container and forgets the scoped client, `AllowedServicesResolver`, `ReturnLabelService` and `PostPlcShippingAdapter`, so services resolved afterwards use it. It returns `AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport`, which you can also construct yourself and pass to `new LaravelPostPlc(transport: $fake)`:
+`fake()` binds the fake into the container and forgets the scoped client, `AllowedServicesResolver`, `ReturnLabelService` and `PostPlcShippingAdapter`. Clients the container builds look up the transport for every call, so the fake also reaches clients, adapters and services resolved before `fake()`, including `forProfile()` clients. A transport passed explicitly, as in `new LaravelPostPlc(transport: $transport)`, is not replaced. `fake()` returns `AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport`, which you can also construct yourself and pass to `new LaravelPostPlc(transport: $fake)`:
 
 | Method | Behaviour |
 |---|---|
@@ -510,6 +527,8 @@ $plc->assertSentCount(1);
 | `failing(new PlcRequestException(...))` | Every call throws the exception, like a failed call. |
 | `calls` | The recorded calls: `location`, `method`, `payload`. |
 | `assertSent($method, ?$payloadCheck)`, `assertSentCount($count)`, `assertNothingSent()` | PHPUnit assertions, usable in Pest and PHPUnit tests. |
+
+Write fake responses in the shape production returns. `SoapClient` uses `SOAP_SINGLE_ELEMENT_ARRAYS`, so every list is an array of items, even with one item: `'ColloRow' => [[...]]` and `'ColloCodeRow' => [[...]]`, as in the example above, not `'ColloRow' => [...]`.
 
 ## Tracking / fulfillment updates
 

@@ -6,6 +6,7 @@ namespace AlexanderPoellmann\LaravelPostPlc\Contracts;
 
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
 use AlexanderPoellmann\LaravelPostPlc\Transport\PlcResponse;
 
 interface PlcTransport
@@ -16,7 +17,8 @@ interface PlcTransport
      * @param  string  $location  the service address, such as https://plc.post.at/Post.Webservice/ShippingService.svc/secure
      * @param  array<string, mixed>  $payload
      *
-     * @throws PlcRequestException when the call fails (for example a SoapFault)
+     * @throws PlcRequestException when the call fails (for example a SoapFault); set $outcome to say whether Post may have carried it out
+     * @throws PlcResponseException when Post answered a shipment-creating call, but the answer could not be decoded
      */
     public function call(string $location, ServiceMethods $method, array $payload): PlcResponse;
 }

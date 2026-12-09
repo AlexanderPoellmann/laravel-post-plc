@@ -36,9 +36,10 @@ class LaravelPostPlcServiceProvider extends PackageServiceProvider
         $this->app->singleton(PlcTransport::class, fn ($app): PlcTransport => SoapPlcTransport::fromConfig($app->make(SoapClientFactory::class)));
         $this->app->singleton(CustomsRequirementResolver::class, EuCustomsRequirementResolver::class);
 
-        $this->app->scoped(LaravelPostPlc::class, fn ($app): LaravelPostPlc => new LaravelPostPlc(
+        // No transport is passed: the client resolves PlcTransport for each call, so a
+        // transport bound later (LaravelPostPlc::fake()) reaches clients that already exist.
+        $this->app->scoped(LaravelPostPlc::class, fn (): LaravelPostPlc => new LaravelPostPlc(
             configuration: PlcConfiguration::fromConfig(),
-            transport: $app->make(PlcTransport::class),
         ));
 
         $this->app->singleton(PickupOrderValidator::class);

@@ -9,6 +9,7 @@ use AlexanderPoellmann\LaravelPostPlc\Contracts\SoapClientFactory;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Facades\LaravelPostPlc as PlcFacade;
 use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlc;
+use AlexanderPoellmann\LaravelPostPlc\LaravelPostPlcServiceProvider;
 use AlexanderPoellmann\LaravelPostPlc\Policies\ServicePolicy;
 use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServicesResolver;
 use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnLabelService;
@@ -39,6 +40,10 @@ it('shares the client within a scope and discards response state between scopes'
 });
 
 it('loads package config and registers package services', function (): void {
+    // The test case replaces the SoapClientFactory with one that refuses to build clients.
+    expect(app(SoapClientFactory::class))->not->toBeInstanceOf(DefaultSoapClientFactory::class);
+    app()->register(LaravelPostPlcServiceProvider::class, force: true);
+
     expect(config('post-plc.endpoints.production'))->toBe('https://plc.post.at/Post.Webservice/ShippingService.svc/secure')
         ->and(config('post-plc.soap'))->toBe(['wsdl' => null, 'connect_timeout' => 10, 'timeout' => 60, 'trace' => false])
         ->and(app(SoapClientFactory::class))->toBeInstanceOf(DefaultSoapClientFactory::class)
@@ -51,6 +56,11 @@ it('loads package config and registers package services', function (): void {
         ->and(app(ServicePolicy::class))->toBeInstanceOf(ServicePolicy::class)
         ->and(app(ReturnShipmentFactory::class))->toBeInstanceOf(ReturnShipmentFactory::class)
         ->and(app(ReturnLabelService::class))->toBeInstanceOf(ReturnLabelService::class);
+});
+
+it('refuses to build a real SoapClient in tests that do not fake the transport', function (): void {
+    expect(fn () => app(LaravelPostPlc::class)->request(ServiceMethods::PerformEndOfDay, []))
+        ->toThrow(LogicException::class, 'Tests must fake the PLC transport');
 });
 
 it('keeps the legacy services configuration as a fallback', function (): void {

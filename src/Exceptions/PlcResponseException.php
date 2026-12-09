@@ -10,14 +10,16 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Post carried out a shipment-creating request, but its answer could not be
- * turned into DTOs or labels. The shipment exists: retrying creates a
- * duplicate. Recover the label and tracking codes from $response instead.
+ * Post answered a shipment-creating request, but its answer could not be
+ * decoded or turned into DTOs or labels. The shipment exists: retrying
+ * creates a duplicate. Recover the label and tracking codes from $response
+ * instead. When SoapClient could not decode the answer at all,
+ * $response->result is null and $response->responseXml holds the raw answer.
  */
 final class PlcResponseException extends RuntimeException
 {
     /**
-     * @param  PlcResponse  $response  Post's complete answer; $response->result holds the label data
+     * @param  PlcResponse  $response  Post's complete answer; $response->result (or, if it could not be decoded, $response->responseXml) holds the label data
      * @param  list<string>  $trackingCodes  every tracking code found in the answer, best effort
      */
     public function __construct(
@@ -29,10 +31,13 @@ final class PlcResponseException extends RuntimeException
         // Never include the previous message or any response value here: both
         // can contain label data.
         parent::__construct(sprintf(
-            'Post accepted %s, but the response could not be read%s. The shipment exists; do not retry. Tracking codes: %s. Use $exception->response to recover the label ($exception->response->result holds the raw response).',
+            'Post accepted %s, but the response could not be read%s. The shipment exists; do not retry. Tracking codes: %s. Use $exception->response to recover the label (%s).',
             $method->value,
             $previous === null ? '' : ' ('.$previous::class.')',
             $trackingCodes === [] ? 'none found' : implode(', ', $trackingCodes),
+            $response->result === null && $response->responseXml !== null
+                ? '$exception->response->responseXml holds the raw response, which could not be decoded'
+                : '$exception->response->result holds the raw response',
         ), 0, $previous);
     }
 

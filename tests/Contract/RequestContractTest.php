@@ -174,10 +174,11 @@ it('creates the SoapClient for the configured service address with the package\'
             'exceptions' => true,
             'encoding' => 'UTF-8',
             'features' => SOAP_SINGLE_ELEMENT_ARRAYS,
-            'cache_wsdl' => WSDL_CACHE_BOTH,
+            // The bundled WSDL is never cached on disk; the client always traces for the transport.
+            'cache_wsdl' => WSDL_CACHE_MEMORY,
             'connection_timeout' => 10,
             'keep_alive' => true,
-            'trace' => false,
+            'trace' => true,
         ]);
 });
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use AlexanderPoellmann\LaravelPostPlc\Contracts\PlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Enums\LabelSizes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PaperLayouts;
+use AlexanderPoellmann\LaravelPostPlc\Enums\PlcCallOutcome;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PostProductCodes;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterEncoding;
 use AlexanderPoellmann\LaravelPostPlc\Enums\PrinterLanguages;
@@ -274,9 +275,60 @@ it('reports PLC errors before attempting label decoding', function (): void {
             ->and($exception->errorCode)->toBe('10055')
             ->and($exception->errorMessage)->toBe('Product unavailable')
             ->and($exception->response)->not->toBeNull()
-            ->and($exception->response?->result['errorCode'])->toBe('10055');
+            ->and($exception->response?->result['errorCode'])->toBe('10055')
+            ->and($exception->outcome)->toBe(PlcCallOutcome::Rejected)
+            ->and($exception->mayHaveCreatedShipment())->toBeFalse();
     }
     expect($transport->calls)->toHaveCount(1);
+});
+
+it('reports an errorCode that comes with tracking codes or shipment documents as a shipment that may exist', function (array $evidence, string $message): void {
+    $transport = new FakePlcTransport([
+        ...$evidence,
+        'pdfData' => base64_encode('%PDF-placeholder'),
+        'errorCode' => 'SN#10047',
+        'errorMessage' => 'Es konnte kein korrekter Zustellfrächter ermittelt werden.',
+    ]);
+    $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10');
+
+    try {
+        $adapter->createShipment($this->shipment);
+        test()->fail('Expected a PlcRequestException.');
+    } catch (PlcRequestException $exception) {
+        expect($exception->outcome)->toBe(PlcCallOutcome::Unknown)
+            ->and($exception->mayHaveCreatedShipment())->toBeTrue()
+            ->and($exception->errorCode)->toBe('SN#10047')
+            ->and($exception->response?->result['pdfData'])->toBe(base64_encode('%PDF-placeholder'))
+            ->and($exception->getMessage())->toBe($message)
+            ->and($exception->getMessage())->not->toContain(base64_encode('%PDF-placeholder'));
+    }
+    $transport->assertSentCount(1);
+})->with([
+    'one ColloCodeRow' => [
+        ['ImportShipmentResult' => ['ColloRow' => [['ColloCodeList' => ['ColloCodeRow' => [['Code' => '1000000000000000000101', 'NumberTypeID' => 213]]]]]]],
+        'ImportShipment returned errorCode SN#10047 (Es konnte kein korrekter Zustellfrächter ermittelt werden.) together with tracking codes 1000000000000000000101; the shipment may exist. Look it up in PLC before sending it again; $exception->response holds the complete answer.',
+    ],
+    'shipment documents' => [
+        ['shipmentDocuments' => 'JVBERi0xLjQK'],
+        'ImportShipment returned errorCode SN#10047 (Es konnte kein korrekter Zustellfrächter ermittelt werden.) together with shipment documents; the shipment may exist. Look it up in PLC before sending it again; $exception->response holds the complete answer.',
+    ],
+]);
+
+it('reports the same errorCode without tracking codes or shipment documents as rejected', function (): void {
+    $transport = new FakePlcTransport([
+        'ImportShipmentResult' => ['ColloRow' => [['ColloCodeList' => null]]],
+        'pdfData' => base64_encode('%PDF-placeholder'),
+        'shipmentDocuments' => null,
+        'errorCode' => 'SN#10047',
+        'errorMessage' => 'Es konnte kein korrekter Zustellfrächter ermittelt werden.',
+    ]);
+    $adapter = new PostPlcShippingAdapter(new LaravelPostPlc(transport: $transport), '10');
+
+    expect(fn () => $adapter->createShipment($this->shipment))->toThrow(
+        fn (PlcRequestException $exception) => expect($exception->outcome)->toBe(PlcCallOutcome::Rejected)
+            ->and($exception->mayHaveCreatedShipment())->toBeFalse()
+            ->and($exception->getMessage())->toBe('ImportShipment failed [SN#10047]: Es konnte kein korrekter Zustellfrächter ermittelt werden.'),
+    );
 });
 
 it('keeps the response when the created shipment has invalid or empty PDF data', function (string $data): void {

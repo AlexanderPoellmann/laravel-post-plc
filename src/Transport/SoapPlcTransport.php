@@ -6,13 +6,32 @@ namespace AlexanderPoellmann\LaravelPostPlc\Transport;
 
 use AlexanderPoellmann\LaravelPostPlc\Contracts\PlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\SoapClientFactory;
+use AlexanderPoellmann\LaravelPostPlc\Enums\PlcCallOutcome;
 use AlexanderPoellmann\LaravelPostPlc\Enums\ServiceMethods;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcRequestException;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PlcResponseException;
+use DOMDocument;
+use DOMElement;
 use SoapClient;
 use SoapFault;
 
 final class SoapPlcTransport implements PlcTransport
 {
+    private const string SOAP_ENVELOPE_NAMESPACE = 'http://schemas.xmlsoap.org/soap/envelope/';
+
+    /** Messages of PHP's HTTP layer for requests that never reached Post completely. */
+    private const array NOT_SENT_MESSAGES = [
+        'Unable to parse URL',
+        'Unknown protocol',
+        'SSL support is not available',
+        'Could not connect to host',
+        'Failed Sending HTTP SOAP request',
+        'Failed to create stream',
+    ];
+
+    /** HTTP statuses with which a server refuses a request without processing it. */
+    private const array REJECTING_STATUSES = [401, 403, 404, 405, 415];
+
     /** @var array<string, SoapClient> */
     private array $clients = [];
 
@@ -34,7 +53,7 @@ final class SoapPlcTransport implements PlcTransport
 
         return new self(
             factory: $factory ?? DefaultSoapClientFactory::fromConfig(),
-            wsdl: is_string($wsdl) && $wsdl !== '' ? $wsdl : null,
+            wsdl: is_string($wsdl) && $wsdl !== '' ? self::resolveWsdl($wsdl) : null,
             timeout: (int) config('post-plc.soap.timeout', 60),
             trace: (bool) config('post-plc.soap.trace', false),
         );
@@ -50,6 +69,10 @@ final class SoapPlcTransport implements PlcTransport
         return $this->wsdl !== null && $this->wsdl !== '' ? $this->wsdl : self::bundledWsdl();
     }
 
+    /**
+     * @throws PlcRequestException when the call fails; its outcome says whether Post may have carried it out
+     * @throws PlcResponseException when Post answered a shipment-creating call, but SoapClient could not decode the answer
+     */
     public function call(string $location, ServiceMethods $method, array $payload): PlcResponse
     {
         $previousTimeout = $this->timeout > 0 ? ini_get('default_socket_timeout') : false;
@@ -63,18 +86,17 @@ final class SoapPlcTransport implements PlcTransport
             try {
                 $client = $this->client($location);
             } catch (SoapFault $fault) {
-                throw PlcRequestException::fromSoapFault($method, $fault);
+                throw PlcRequestException::fromSoapFault($method, $fault, outcome: PlcCallOutcome::NotSent);
+            }
+
+            if ($client instanceof PlcSoapClient) {
+                $client->beginCall();
             }
 
             try {
                 $result = $client->__soapCall($method->value, [$payload]);
             } catch (SoapFault $fault) {
-                throw PlcRequestException::fromSoapFault(
-                    $method,
-                    $fault,
-                    $this->trace ? $client->__getLastRequest() : null,
-                    $this->trace ? $client->__getLastResponse() : null,
-                );
+                throw $this->failure($client, $location, $method, $fault);
             }
         } finally {
             if ($previousTimeout !== false) {
@@ -91,10 +113,146 @@ final class SoapPlcTransport implements PlcTransport
         );
     }
 
+    /** A relative PLC_WSDL is relative to the application, not to the process's working directory. */
+    private static function resolveWsdl(string $wsdl): string
+    {
+        $isUrl = preg_match('#^[a-z][a-z0-9+.-]*://#i', $wsdl) === 1;
+        $isAbsolute = str_starts_with($wsdl, '/') || str_starts_with($wsdl, '\\') || preg_match('#^[a-z]:[\\\\/]#i', $wsdl) === 1;
+
+        return $isUrl || $isAbsolute ? $wsdl : base_path($wsdl);
+    }
+
     private function client(string $location): SoapClient
     {
         $wsdl = $this->wsdl();
 
         return $this->clients[$wsdl."\n".$location] ??= $this->factory->make($wsdl, $location);
+    }
+
+    /** Turn a SoapFault from __soapCall() into the exception that says what happened to the request. */
+    private function failure(SoapClient $client, string $location, ServiceMethods $method, SoapFault $fault): PlcRequestException|PlcResponseException
+    {
+        // A client from another factory cannot tell when the fault was raised.
+        if (! $client instanceof PlcSoapClient) {
+            return PlcRequestException::fromSoapFault(
+                $method,
+                $fault,
+                $this->trace ? $client->__getLastRequest() : null,
+                $this->trace ? $client->__getLastResponse() : null,
+                PlcCallOutcome::Unknown,
+            );
+        }
+
+        $stage = $client->stage();
+
+        // Raised before sending: the traced XML still belongs to the previous call.
+        if ($stage === SoapCallStage::NotSent) {
+            return PlcRequestException::fromSoapFault($method, $fault, outcome: PlcCallOutcome::NotSent);
+        }
+
+        $requestXml = $this->trace ? $client->__getLastRequest() : null;
+        $body = $client->rawResponse();
+
+        if ($stage !== SoapCallStage::Received || $body === null) {
+            return PlcRequestException::fromSoapFault($method, $fault, $requestXml, null, self::transportOutcome($client, $fault));
+        }
+
+        $faultCode = self::soapFaultCode($body);
+
+        if ($faultCode !== null) {
+            return PlcRequestException::fromSoapFault(
+                $method,
+                $fault,
+                $requestXml,
+                $this->trace ? $body : null,
+                self::isClientFault($faultCode) ? PlcCallOutcome::Rejected : PlcCallOutcome::Unknown,
+            );
+        }
+
+        // Post answered, but SoapClient could not decode the answer.
+        if ($method->createsShipment()) {
+            // The raw answer is the only copy of the label: keep it even without tracing.
+            return PlcResponseException::unreadable(new PlcResponse($method, $location, null, $requestXml, $body), $fault);
+        }
+
+        return PlcRequestException::fromSoapFault($method, $fault, $requestXml, $this->trace ? $body : null, PlcCallOutcome::Unknown);
+    }
+
+    /** The outcome of a fault raised by the HTTP layer, before an answer was received. */
+    private static function transportOutcome(SoapClient $client, SoapFault $fault): PlcCallOutcome
+    {
+        if ($fault->faultcode !== 'HTTP') {
+            return PlcCallOutcome::Unknown;
+        }
+
+        $message = (string) $fault->faultstring;
+
+        foreach (self::NOT_SENT_MESSAGES as $notSent) {
+            if (str_starts_with($message, $notSent)) {
+                return PlcCallOutcome::NotSent;
+            }
+        }
+
+        // An HTTP error status without an XML body: the fault string is the reason phrase.
+        $status = self::httpStatus($client->__getLastResponseHeaders(), $message);
+
+        if ($status !== null && in_array($status, self::REJECTING_STATUSES, true)) {
+            return PlcCallOutcome::Rejected;
+        }
+
+        return PlcCallOutcome::Unknown;
+    }
+
+    /**
+     * The HTTP status of the answer whose reason phrase is the fault string.
+     * Headers of an earlier call, with another reason phrase, are ignored.
+     */
+    private static function httpStatus(?string $headers, string $reasonPhrase): ?int
+    {
+        if ($headers === null || preg_match('#^HTTP/\S+\s+(\d{3})(?:[ \t]+([^\r\n]*))?#', $headers, $matches) !== 1) {
+            return null;
+        }
+
+        return trim($matches[2] ?? '') === trim($reasonPhrase) ? (int) $matches[1] : null;
+    }
+
+    /** The faultcode of a SOAP Fault answer, or null when the body is not a SOAP Fault. */
+    private static function soapFaultCode(string $body): ?string
+    {
+        $document = new DOMDocument;
+        $previous = libxml_use_internal_errors(true);
+
+        try {
+            $parsed = $document->loadXML($body, LIBXML_NONET);
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+
+        if (! $parsed) {
+            return null;
+        }
+
+        $fault = $document->getElementsByTagNameNS(self::SOAP_ENVELOPE_NAMESPACE, 'Fault')->item(0);
+
+        if (! $fault instanceof DOMElement) {
+            return null;
+        }
+
+        foreach ($fault->childNodes as $child) {
+            if ($child instanceof DOMElement && $child->localName === 'faultcode') {
+                return trim($child->textContent);
+            }
+        }
+
+        return '';
+    }
+
+    /** A SOAP 1.1 Client fault (also Client.Subcode): the request was refused, never dispatched. */
+    private static function isClientFault(string $faultCode): bool
+    {
+        $localName = str_contains($faultCode, ':') ? substr($faultCode, (int) strrpos($faultCode, ':') + 1) : $faultCode;
+
+        return $localName === 'Client' || str_starts_with($localName, 'Client.');
     }
 }

@@ -94,3 +94,65 @@ it('wraps failures only for operations that create a shipment', function (): voi
             array_values(array_filter(ServiceMethods::cases(), static fn (ServiceMethods $method): bool => $method->createsShipment())),
         ))->toBe(['ImportShipment', 'ImportShipmentAndGenerateBarcode', 'ImportShipmentReturnImage', 'ImportShipmentForce', 'CompleteGroupageShipment']);
 });
+
+it('reads the tracking codes from the response XML when the result has none', function (string $kind, array $expected): void {
+    $sample = (string) file_get_contents(dirname(__DIR__).'/Fixtures/plc/samples/result.txt');
+    $xml = match ($kind) {
+        'complete' => $sample,
+        'undecodable' => (string) preg_replace('#<NumberTypeID>213</NumberTypeID>#', '<NumberTypeID>X13</NumberTypeID>', $sample, 1),
+        // Cut inside the second code: only the first ColloCodeList is complete.
+        'truncated' => substr($sample, 0, (int) strpos($sample, '1000000500113240') + 8),
+        'other prefixes' => '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><p:R xmlns:p="http://post.ondot.at"><p:ColloCodeList><p:ColloCodeRow><p:Code> CC000000001AT </p:Code></p:ColloCodeRow><p:ColloCodeRow><p:Code>CC000000001AT</p:Code></p:ColloCodeRow></p:ColloCodeList><p:Code>OUTSIDE</p:Code></p:R></soap:Body></soap:Envelope>',
+        'html' => '<html><body><h1>Service Unavailable</h1></body></html>',
+        'not XML' => 'Service Unavailable',
+    };
+
+    $response = new PlcResponse(ServiceMethods::ImportShipment, 'https://plc.example.com/ShippingService.svc/secure', null, null, $xml);
+
+    expect($response->trackingCodes())->toBe($expected);
+})->with([
+    'complete' => ['complete', ['1000000500113230110301', '1000000500113240110308']],
+    'undecodable' => ['undecodable', ['1000000500113230110301', '1000000500113240110308']],
+    'truncated' => ['truncated', ['1000000500113230110301']],
+    'other prefixes' => ['other prefixes', ['CC000000001AT']],
+    'html' => ['html', []],
+    'not XML' => ['not XML', []],
+]);
+
+it('prefers the tracking codes of the result over the response XML', function (): void {
+    $response = new PlcResponse(
+        ServiceMethods::ImportShipment,
+        'https://plc.example.com/ShippingService.svc/secure',
+        ['ColloCodeList' => ['ColloCodeRow' => [['Code' => 'FROM-RESULT']]]],
+        null,
+        '<ColloCodeList><ColloCodeRow><Code>FROM-XML</Code></ColloCodeRow></ColloCodeList>',
+    );
+
+    expect($response->trackingCodes())->toBe(['FROM-RESULT']);
+});
+
+it('visits an object shared across the response only once', function (): void {
+    $node = (object) ['ColloCodeList' => (object) ['ColloCodeRow' => (object) ['Code' => 'SHARED-0001']]];
+
+    // 2^24 paths without the visited set: several seconds instead of milliseconds.
+    for ($level = 0; $level < 24; $level++) {
+        $node = (object) ['a' => $node, 'b' => $node];
+    }
+
+    $started = microtime(true);
+
+    expect(plcResponse($node)->trackingCodes())->toBe(['SHARED-0001'])
+        ->and(microtime(true) - $started)->toBeLessThan(1.0);
+
+    $shallow = (object) ['ColloCodeList' => (object) ['ColloCodeRow' => (object) ['Code' => 'SHARED-0002']]];
+    $shallow = (object) ['a' => $shallow, 'b' => $shallow, 'c' => (object) ['ColloCodeList' => ['ColloCodeRow' => ['Code' => 'OTHER-0001']]]];
+
+    expect(plcResponse($shallow)->trackingCodes())->toBe(['SHARED-0002', 'OTHER-0001']);
+});
+
+it('points to the raw response XML when the answer could not be decoded', function (): void {
+    $response = new PlcResponse(ServiceMethods::ImportShipment, 'https://plc.example.com/ShippingService.svc/secure', null, null, '<html/>');
+
+    expect(PlcResponseException::unreadable($response, new SoapFault('VersionMismatch', 'Wrong Version'))->getMessage())
+        ->toBe('Post accepted ImportShipment, but the response could not be read (SoapFault). The shipment exists; do not retry. Tracking codes: none found. Use $exception->response to recover the label ($exception->response->responseXml holds the raw response, which could not be decoded).');
+});

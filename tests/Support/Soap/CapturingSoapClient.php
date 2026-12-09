@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace AlexanderPoellmann\LaravelPostPlc\Tests\Support\Soap;
 
+use AlexanderPoellmann\LaravelPostPlc\Transport\PlcSoapClient;
 use AlexanderPoellmann\LaravelPostPlc\Transport\SoapPlcTransport;
 use DOMDocument;
 use DOMElement;
 use LogicException;
-use SoapClient;
 
 /**
- * A real SoapClient on the bundled PLC WSDL that records every request and
- * answers from a queue instead of the network. An empty queue throws.
+ * The package's PlcSoapClient on the bundled PLC WSDL that records every
+ * request and answers from a queue instead of the network. An empty queue throws.
  */
-final class CapturingSoapClient extends SoapClient
+final class CapturingSoapClient extends PlcSoapClient
 {
     public const string UNREACHABLE_LOCATION = 'http://127.0.0.1:9/';
 
@@ -146,7 +146,7 @@ final class CapturingSoapClient extends SoapClient
         return $document;
     }
 
-    public function __doRequest(
+    protected function send(
         string $request,
         string $location,
         string $action,
