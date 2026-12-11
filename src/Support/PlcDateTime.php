@@ -6,6 +6,7 @@ namespace AlexanderPoellmann\LaravelPostPlc\Support;
 
 use AlexanderPoellmann\LaravelPostPlc\Configuration\ConfigValue;
 use AlexanderPoellmann\LaravelPostPlc\Exceptions\InvalidPlcConfiguration;
+use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
@@ -13,7 +14,7 @@ use Exception;
 use InvalidArgumentException;
 
 /**
- * Formats dates for PLC `xs:dateTime` fields.
+ * Formats dates for PLC `xs:dateTime` fields, and reads the dates of tracking responses.
  *
  * PLC expects Austrian local time without an offset, for example `2025-01-31T13:00:00`.
  * A value with an offset would be converted by the service into its own local time.
@@ -31,7 +32,7 @@ final class PlcDateTime
     /** @var array<string, DateTimeZone> */
     private static array $zones = [];
 
-    private const string PATTERN = '/^(?<date>\d{4}-\d{2}-\d{2})(?:[ T](?<time>\d{2}:\d{2})(?::(?<seconds>\d{2})(?:\.\d+)?)?)?(?<offset>Z|[+-]\d{2}:\d{2})?$/D';
+    private const string PATTERN = '/^(?<date>\d{4}-\d{2}-\d{2})(?:[ T](?<time>\d{2}:\d{2})(?::(?<seconds>\d{2})(?:\.(?<fraction>\d+))?)?)?(?<offset>Z|[+-]\d{2}:\d{2})?$/D';
 
     /**
      * Format a date as PLC `xs:dateTime` in the configured time zone, without an offset.
@@ -64,6 +65,37 @@ final class PlcDateTime
         return ($hasOffset ? $date->setTimezone($zone) : $date)->format(self::WIRE_FORMAT);
     }
 
+    /**
+     * Read a date in one of the string forms format() accepts, with its
+     * fractional seconds (at most six digits).
+     *
+     * Without an offset, the string is local time in the configured time zone.
+     * A string with an offset keeps its time and offset; when the configured
+     * time zone has the same offset at that moment, the result is in that zone.
+     *
+     * @throws InvalidArgumentException when the string is not a supported date; the message does not contain it
+     * @throws InvalidPlcConfiguration when the time zone is unknown
+     */
+    public static function read(string $value): CarbonImmutable
+    {
+        $zone = self::zone(null);
+        $parsed = self::parse($value);
+
+        if ($parsed === null) {
+            throw new InvalidArgumentException('The value is not a date in a supported format.');
+        }
+
+        [$date, $hasOffset] = $parsed;
+
+        if (! $hasOffset) {
+            return new CarbonImmutable($date->format('Y-m-d H:i:s.u'), $zone);
+        }
+
+        $local = $date->setTimezone($zone);
+
+        return CarbonImmutable::instance($local->getOffset() === $date->getOffset() ? $local : $date);
+    }
+
     public static function isValid(DateTimeInterface|string|null $value): bool
     {
         if ($value instanceof DateTimeInterface) {
@@ -91,16 +123,17 @@ final class PlcDateTime
         $time = ($matches['time'] ?? '') === '' ? '00:00' : $matches['time'];
         $seconds = ($matches['seconds'] ?? '') === '' ? '00' : $matches['seconds'];
         $local = $matches['date'].' '.$time.':'.$seconds;
+        $fraction = substr(str_pad($matches['fraction'] ?? '', 6, '0'), 0, 6);
         $offset = $matches['offset'] ?? '';
 
         if ($offset === '') {
-            $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $local, new DateTimeZone('UTC'));
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s.u', $local.'.'.$fraction, new DateTimeZone('UTC'));
 
             return $date !== false && $date->format('Y-m-d H:i:s') === $local ? [$date, false] : null;
         }
 
         $offset = in_array($offset, ['Z', '-00:00'], true) ? '+00:00' : $offset;
-        $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:sP', $local.$offset);
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s.uP', $local.'.'.$fraction.$offset);
 
         if ($date === false || $date->format('Y-m-d H:i:sP') !== $local.$offset) {
             return null;

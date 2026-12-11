@@ -63,6 +63,7 @@ The legacy `services.post-plc` configuration remains supported as a fallback.
 | `PLC_TRACE` | `soap.trace` | `false` |
 | `PLC_CAPABILITIES_CACHE` | `capabilities.cache.enabled` | `true` |
 | `PLC_CAPABILITIES_CACHE_TTL` | `capabilities.cache.ttl` | `21600` seconds |
+| `PLC_TRACKING_*` | `tracking.*` | see [Tracking setup](#tracking-setup) |
 
 All keys are under `post-plc`. A blank value, such as `PLC_TIMEOUT=` in `.env`, counts as unset for every setting, as `null` does: the default in the table applies. Profile credentials are never inherited, so a blank one is missing (see [Multiple PLC accounts / profiles](#multiple-plc-accounts--profiles)).
 
@@ -679,6 +680,157 @@ try {
 - Every rejected import leaves an error record in PLC under the `Number` that was sent: a shipment without tracking codes. `CancelShipments` cannot find it (`SN#10020`); clean it up in the PLC web interface. Resending under the same number creates a second record next to it.
 - PLC does not enforce unique shipment numbers. A lookup by number can list several records, such as an error record and a valid shipment. Only a record with a tracking code is a shipment; cancel it by `Number` together with its tracking codes.
 
+## Tracking parcels
+
+Austrian Post runs a tracking web service (`GetParcelDetail`) next to PLC. It has its own credentials, which you get from Austrian Post. `ParcelTracker` looks up a parcel there and returns every event of it, and of every other parcel in the same shipment:
+
+```php
+use AlexanderPoellmann\LaravelPostPlc\Tracking\ParcelTracker;
+
+$tracking = app(ParcelTracker::class)->find('1012345500000000000016');
+
+if ($tracking === null) {
+    // Austrian Post knows no such parcel for your account.
+}
+
+$parcel = $tracking->parcel('1012345500000000000016');
+
+$parcel->latestEvent()?->EventTimestamp;               // CarbonImmutable
+$parcel->latestEvent()?->ParcelEventReasonDescription; // "Sendung in Verteilung"
+$parcel->reachedStep()?->IconCode;                     // "IV"
+```
+
+The parcel number is the tracking number the shipping adapter returns (see [Tracking codes and tracking numbers](#tracking-codes-and-tracking-numbers)). A blank one throws `InvalidArgumentException`.
+
+`find()` has two optional arguments. `since:` returns only the events from that moment on. `fresh: true` skips the cache.
+
+### Tracking setup
+
+```dotenv
+PLC_TRACKING_USERNAME=
+PLC_TRACKING_PASSWORD=
+```
+
+| Variable | Key under `post-plc.tracking` | Default |
+|---|---|---|
+| `PLC_TRACKING_USERNAME`, `PLC_TRACKING_PASSWORD` | `username`, `password` | none: tracking is not configured |
+| `PLC_TRACKING_ENDPOINT` | `endpoint` | `https://customerservices.post.at/api/v1/GetParcelDetail?format=json` |
+| `PLC_TRACKING_DEBITOR_NUMBER` | `debitor_number` | none: `DebitorNumber` is not sent |
+| `PLC_TRACKING_TIMEOUT`, `PLC_TRACKING_CONNECT_TIMEOUT` | `timeout`, `connect_timeout` | `10`, `5` seconds |
+| `PLC_TRACKING_MAX_REQUESTS_PER_HOUR` | `max_requests_per_hour` | `50` |
+| `PLC_TRACKING_CACHE_TTL` | `cache_ttl` | `600` seconds |
+
+Tracking is optional. Without a username or password, `isConfigured()` is `false`, and `find()` throws `InvalidPlcConfiguration` with the missing keys. Set the debitor number only when Austrian Post has not linked one to your user.
+
+The values follow the same rules as the PLC settings: a blank value counts as unset, the endpoint must use `https` except on a loopback host, and the numbers must be whole numbers. `cache_ttl` must be at least 0, the other numbers at least 1. Profiles do not apply to tracking.
+
+### On demand, at most 50 requests per hour
+
+Austrian Post allows this service for on-demand requests only, for example when a customer asks about a parcel. Do not poll it, do not look parcels up in a scheduled job, and do not look a parcel up on every view of a page. The limit is 50 requests per hour.
+
+The package enforces the limit with Laravel's `RateLimiter`, per endpoint and username:
+
+- The hour starts with the first request. When the limit is reached, `find()` throws `TrackingRateLimitExceeded` and sends nothing; `$retryAfter` holds the seconds until the next request is possible.
+- Every request counts, also one that fails or finds no parcel. Cached results do not count.
+- The counter is in the cache. With several servers, use a cache store that they share.
+
+A result is cached in the default cache store for `cache_ttl` seconds; `0` switches caching off. Unknown parcels and failures are not cached. Each `since:` moment has its own cache entry, so pass a fixed moment rather than one relative to `now()`. A cached result can contain personal data, such as the recipient's name.
+
+### What the response contains
+
+`ShipmentTracking` has the shipment fields and its `Parcels`. Each `TrackedParcel` has its `ParcelEvents`, sorted by `EventTimestamp` with the oldest first, and its progress steps in `IconDescriptionList`. The properties have the names Austrian Post uses. An empty value is `null`, or `[]` for a list.
+
+| `ShipmentTracking` | Meaning |
+|---|---|
+| `CustomerIdentCode` | Austrian Post's customer ID the shipment was booked under, such as the five-digit ID of a PLC account (not `post-plc.identifier`) |
+| `CustomerShipmentNr` | The shipment number; for a PLC shipment, the `Number` sent to PLC |
+| `ShpRefNr`, `CostCenterRefNr`, `AlternativeRefNr` | The shipment reference, the cost center and the alternative reference |
+| `DeliveryDay` | The expected delivery day |
+| `DeliveryTimeFrameFrom`, `DeliveryTimeFrameTo` | The expected delivery window, as strings such as `09:00:00` |
+| `ProductName` | The name of the product |
+| `SapOrderNr`, `SapInvoiceNr` | Lists of Austrian Post's SAP order and invoice numbers, when they exist already |
+| `Parcels` | The parcels; `parcel($identCode)` returns one by its `IdentCode`, or `null` |
+
+| `TrackedParcel` | Meaning |
+|---|---|
+| `IdentCode`, `ReferenceIdentCode` | The current and the original parcel number |
+| `ReferencedParcelIdentCode` | The number of the referenced parcel: the `IdentCode` of the return parcel |
+| `ColliRefNr` | The parcel reference |
+| `Weight` | The weight; the documentation names no unit |
+| `IconDescriptionList` | The steps as received. `steps()` sorts them by `IconOrder`, and `reachedStep()` returns the last one whose `IconStatus` is `true`. |
+| `ParcelEvents` | The events; `latestEvent()` returns the last one |
+
+| `ParcelEvent` | Meaning |
+|---|---|
+| `EventTimestamp` | When the event happened |
+| `EventCountry`, `EventPostalCode`, `EventLocation` | Where it happened: the two-letter country code, the postcode and the place |
+| `ParcelEventReasonCode`, `ParcelEventTypeCode` | The event's reason code and type code |
+| `ParcelEventReasonDescription`, `ParcelEventReasonDescriptionEn` | The description in German and in English |
+| `TrackingState` | A state code. The documentation says that it is the code of a step, but it is not always one: do not match events to steps by it. |
+| `ConsigneeName` | The recipient's name, when it was recorded on delivery |
+| `Remark` | A remark, when one was recorded |
+| `BranchKey` | Identifies the Austrian Post location, for some events only |
+| `Depository`, `EndOfStorageDate`, `PickupCode` | The postcode of the place that holds the parcel, the end of the storage period and the pickup code |
+| `Amount` | The cash-on-delivery amount |
+| `PickupLink` | The URL of the notification page |
+
+The documentation adds two limits. `BranchKey` is currently filled only for `BEI`-`EAW`, `HIA`-`HO` and `CLA`-`CAF` events. For an address clarification, `Depository`, `EndOfStorageDate`, `PickupCode`, `Amount` and `PickupLink` are filled only for the `CLA`-`CAF` event.
+
+Dates are `CarbonImmutable`. Austrian Post sends them in Austrian local time without an offset, so they are read in `post-plc.timezone`. A date with an offset keeps it.
+
+The codes are strings, because Austrian Post's code lists are not part of the package. The steps seen so far are `AN`, `IV`, `IZ` and `ZU`, in this order.
+
+### Tracking errors
+
+| What happened | Result |
+|---|---|
+| Austrian Post knows no such parcel for your account (404) | `null` |
+| Austrian Post refused the credentials (401) | `InvalidPlcConfiguration` |
+| The limit is reached | `TrackingRateLimitExceeded`, a `PostTrackingException` |
+| Austrian Post rejected the request (400) or failed (5xx) | `PostTrackingException` |
+| A timeout, or no connection | `PostTrackingException` without a `$status` |
+| The response could not be read | `PostTrackingException` |
+
+`PostTrackingException` has the `$status`, and Austrian Post's `$description` and `$exceptionList` when the response contains them. It never contains your credentials or the tracking data. The package does not retry.
+
+A lookup only reads from Austrian Post, so every failed lookup can be repeated later. Fix the configuration first after `InvalidPlcConfiguration`, and wait for `$retryAfter` after `TrackingRateLimitExceeded`:
+
+```php
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\PostTrackingException;
+use AlexanderPoellmann\LaravelPostPlc\Exceptions\TrackingRateLimitExceeded;
+
+try {
+    $tracking = $tracker->find($order->parcel_number);
+} catch (TrackingRateLimitExceeded $exception) {
+    return back()->with('status', "Tracking is available again in {$exception->retryAfter} seconds.");
+} catch (PostTrackingException $exception) {
+    report($exception);
+}
+```
+
+### Faking the tracker
+
+`ParcelTracker::fake()` replaces the tracker in the container. Your tests need no credentials and no `Http::fake()`:
+
+```php
+$tracker = ParcelTracker::fake([
+    'Parcels' => [[
+        'IdentCode' => '1012345500000000000016',
+        'ParcelEvents' => [
+            ['EventTimestamp' => '2026-12-11T19:56:04', 'ParcelEventReasonDescription' => 'Sendung in Verteilung'],
+        ],
+    ]],
+]);
+
+// ... run the code that looks up the parcel ...
+
+$tracker->assertLookedUp('1012345500000000000016');
+```
+
+The response is an array in the shape of the JSON response, a `ShipmentTracking`, or `null` for an unknown parcel, which is the default. A callable receives the parcel number, `$since` and `$fresh`, and returns one of these or throws, for example a `PostTrackingException`.
+
+`assertLookedUp()` without an argument accepts any parcel, and `assertNothingLookedUp()` expects no lookup. `$tracker->lookups` holds every lookup with `parcelNumber`, `since` and `fresh`. `isConfigured()` is `true` on the fake. Call `fake()` before the code under test resolves the tracker: a `ParcelTracker` that was injected earlier is not replaced.
+
 ## Testing your application
 
 `LaravelPostPlc::fake()` replaces the PLC transport, like `Http::fake()`. Every call is recorded and gets a configured response; nothing is sent to PLC. A response is what `SoapClient` would return, as an array or object:
@@ -716,10 +868,6 @@ $plc->assertSentCount(1);
 Without a response, `fake()` returns `[]` for every call. A faked shipment-creating call needs a response with a tracking code, as in the example above: the shipping adapter and `ReturnLabelService` treat a response without one as a shipment that may exist and throw `PlcResponseException`.
 
 Write fake responses in the shape production returns. `SoapClient` uses `SOAP_SINGLE_ELEMENT_ARRAYS`, so every list is an array of items, even with one item: `'ColloRow' => [[...]]` and `'ColloCodeRow' => [[...]]`, not `'ColloRow' => [...]`.
-
-## Tracking / fulfillment updates
-
-Tracking is not a PLC operation, so the package has no tracking method. Austrian Post offers tracking through separate interfaces; integrate them behind their own boundary, apart from label creation.
 
 ## Package development
 

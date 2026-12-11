@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlexanderPoellmann\LaravelPostPlc;
 
 use AlexanderPoellmann\LaravelPostPlc\Configuration\PlcConfiguration;
+use AlexanderPoellmann\LaravelPostPlc\Configuration\TrackingConfiguration;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\CustomsRequirementResolver;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\PlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Contracts\SoapClientFactory;
@@ -14,10 +15,13 @@ use AlexanderPoellmann\LaravelPostPlc\Resolvers\EuCustomsRequirementResolver;
 use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnLabelService;
 use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnShipmentFactory;
 use AlexanderPoellmann\LaravelPostPlc\Shipping\PostPlcShippingAdapter;
+use AlexanderPoellmann\LaravelPostPlc\Tracking\ParcelTracker;
 use AlexanderPoellmann\LaravelPostPlc\Transport\DefaultSoapClientFactory;
 use AlexanderPoellmann\LaravelPostPlc\Transport\SoapPlcTransport;
 use AlexanderPoellmann\LaravelPostPlc\Validation\PickupOrderValidator;
 use AlexanderPoellmann\LaravelPostPlc\Validation\ShipmentValidator;
+use Illuminate\Cache\RateLimiter;
+use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -50,6 +54,11 @@ class LaravelPostPlcServiceProvider extends PackageServiceProvider
         $this->app->scoped(ReturnShipmentFactory::class);
         $this->app->scoped(ReturnLabelService::class);
         $this->app->scoped(PostPlcShippingAdapter::class);
+        $this->app->scoped(ParcelTracker::class, fn ($app): ParcelTracker => new ParcelTracker(
+            configuration: TrackingConfiguration::fromConfig(),
+            cache: $app->make(CacheRepository::class),
+            limiter: $app->make(RateLimiter::class),
+        ));
         $this->app->tag([PostPlcShippingAdapter::class], 'shipping.adapters');
     }
 }

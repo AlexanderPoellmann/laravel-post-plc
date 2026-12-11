@@ -131,6 +131,28 @@ return [
     ],
 
     /*
+     * Austrian Post's tracking web service, separate from PLC and with its own
+     * credentials. Without a username or password, tracking is not configured:
+     * ParcelTracker::isConfigured() is false and find() throws
+     * InvalidPlcConfiguration. Profiles do not apply to tracking.
+     */
+    'tracking' => [
+        'username' => env('PLC_TRACKING_USERNAME'),
+        'password' => env('PLC_TRACKING_PASSWORD'),
+        // Must use https; plain http is accepted only for localhost, 127.0.0.1 and [::1].
+        'endpoint' => env('PLC_TRACKING_ENDPOINT', 'https://customerservices.post.at/api/v1/GetParcelDetail?format=json'),
+        // Optional. Sent as DebitorNumber; when unset, DebitorNumber is not sent.
+        'debitor_number' => env('PLC_TRACKING_DEBITOR_NUMBER'),
+        // Whole seconds, at least 1: the longest wait for the whole request, and for the connection.
+        'timeout' => env('PLC_TRACKING_TIMEOUT', 10),
+        'connect_timeout' => env('PLC_TRACKING_CONNECT_TIMEOUT', 5),
+        // Austrian Post allows at most 50 requests per hour. A whole number of at least 1.
+        'max_requests_per_hour' => env('PLC_TRACKING_MAX_REQUESTS_PER_HOUR', 50),
+        // How long a result is cached, in seconds. 0 switches caching off.
+        'cache_ttl' => env('PLC_TRACKING_CACHE_TTL', 600),
+    ],
+
+    /*
      * The EU countries, for the customs checks of ShipmentValidator. Special
      * customs territories can differ from their ISO country: bind your own
      * CustomsRequirementResolver when you need postcode-level precision.

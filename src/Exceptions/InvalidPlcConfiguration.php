@@ -19,6 +19,21 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
         return new self('The PLC credentials are incomplete. Configure client_id, org_unit_id and org_unit_guid.');
     }
 
+    /** @param  non-empty-list<string>  $keys  the missing keys under post-plc.tracking */
+    public static function missingTrackingCredentials(array $keys): self
+    {
+        return new self(sprintf('Tracking is not configured. Set %s.', self::listKeys(self::trackingKeys($keys))));
+    }
+
+    /** Austrian Post responded to a tracking request with status 401. */
+    public static function trackingCredentialsRefused(): self
+    {
+        return new self(sprintf(
+            'Austrian Post refused the tracking credentials (status 401). Check %s.',
+            self::listKeys(self::trackingKeys(['username', 'password'])),
+        ));
+    }
+
     public static function unknownProfile(string $profile): self
     {
         return new self(sprintf('PLC profile [%s] is not configured. Define it under post-plc.profiles.', $profile));
@@ -130,12 +145,27 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
             : sprintf('profile [%s]', $profile);
     }
 
-    /** The environment variable that sets a top-level endpoint, in parentheses; empty for other keys. */
+    /**
+     * The full keys with their environment variables.
+     *
+     * @param  non-empty-list<string>  $keys
+     * @return non-empty-list<string>
+     */
+    private static function trackingKeys(array $keys): array
+    {
+        return array_map(
+            static fn (string $key): string => sprintf('post-plc.tracking.%s (PLC_TRACKING_%s)', $key, strtoupper($key)),
+            $keys,
+        );
+    }
+
+    /** The environment variable that sets an endpoint outside the profiles, in parentheses; empty for other keys. */
     private static function environmentVariable(string $key): string
     {
         return match ($key) {
             'post-plc.endpoints.production' => ' (PLC_ENDPOINT)',
             'post-plc.endpoints.sandbox' => ' (PLC_SANDBOX_ENDPOINT)',
+            'post-plc.tracking.endpoint' => ' (PLC_TRACKING_ENDPOINT)',
             default => '',
         };
     }

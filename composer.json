@@ -20,7 +20,9 @@
         "ext-soap": "*",
         "php": "^8.4",
         "alexanderpoellmann/shipping-contracts": "^0.1",
+        "illuminate/cache": "^12.0|^13.0",
         "illuminate/contracts": "^12.0|^13.0",
+        "illuminate/http": "^12.0|^13.0",
         "illuminate/support": "^12.0|^13.0",
         "spatie/laravel-data": "^4.20",
         "spatie/laravel-package-tools": "^1.16"
@@ -39,7 +41,7 @@
         "spatie/laravel-ray": "^1.42"
     },
     "suggest": {
-        "phpunit/phpunit": "Required to use the FakePlcTransport assertions"
+        "phpunit/phpunit": "Required to use the FakePlcTransport and FakeParcelTracker assertions"
     },
     "autoload": {
         "psr-4": {

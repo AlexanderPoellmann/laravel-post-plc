@@ -1,0 +1,71 @@
+{
+    "CustomerIdentCode": "12345",
+    "CustomerShipmentNr": "SBX-20261210-01",
+    "ShpRefNr": "",
+    "CostCenterRefNr": null,
+    "AlternativeRefNr": null,
+    "DeliveryDay": "2026-12-14T00:00:00",
+    "DeliveryTimeFrameFrom": null,
+    "DeliveryTimeFrameTo": null,
+    "ProductName": "Paket Premium Österreich B2B",
+    "SapOrderNr": null,
+    "SapInvoiceNr": null,
+    "Parcels": [
+        {
+            "IdentCode": "1012345500000000000016",
+            "ReferenceIdentCode": "1012345500000000000016",
+            "ReferencedParcelIdentCode": null,
+            "ColliRefNr": null,
+            "IconDescriptionList": [
+                { "IconCode": "AN", "IconStatus": true, "IconOrder": 1 },
+                { "IconCode": "IV", "IconStatus": true, "IconOrder": 2 },
+                { "IconCode": "IZ", "IconStatus": false, "IconOrder": 3 },
+                { "IconCode": "ZU", "IconStatus": false, "IconOrder": 4 }
+            ],
+            "Weight": 0.040,
+            "ParcelEvents": [
+                {
+                    "EventCountry": null,
+                    "EventLocation": null,
+                    "EventPostalCode": "",
+                    "EventTimestamp": "2026-12-10T10:56:40",
+                    "ParcelEventReasonCode": "SE",
+                    "ParcelEventReasonDescription": "Elektronische Auftragsdaten wurden vom Versender übermittelt",
+                    "ParcelEventReasonDescriptionEn": "The sender has provided electronic shipment information",
+                    "ParcelEventTypeCode": "AVI",
+                    "TrackingState": "AV",
+                    "ConsigneeName": null,
+                    "Remark": null,
+                    "BranchKey": null,
+                    "Depository": null,
+                    "EndOfStorageDate": null,
+                    "PickupCode": null,
+                    "Amount": null,
+                    "PickupLink": null
+                },
+                {
+                    "EventCountry": "AT",
+                    "EventLocation": null,
+                    "EventPostalCode": "1005",
+                    "EventTimestamp": "2026-12-11T19:56:04",
+                    "ParcelEventReasonCode": "EZ",
+                    "ParcelEventReasonDescription": "Sendung in Verteilung",
+                    "ParcelEventReasonDescriptionEn": "Item distributed",
+                    "ParcelEventTypeCode": "BEI",
+                    "TrackingState": "IV",
+                    "ConsigneeName": null,
+                    "Remark": null,
+                    "BranchKey": null,
+                    "Depository": null,
+                    "EndOfStorageDate": null,
+                    "PickupCode": null,
+                    "Amount": null,
+                    "PickupLink": null
+                }
+            ]
+        }
+    ],
+    "Code": "200",
+    "Description": "OK",
+    "ExceptionList": []
+}

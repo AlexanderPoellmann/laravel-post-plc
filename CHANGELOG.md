@@ -4,6 +4,10 @@ All notable changes to `laravel-post-plc` are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- `Tracking\ParcelTracker` looks up parcels in Austrian Post's tracking web service, with a cache, an hourly request limit and a fake for tests ([README](README.md#tracking-parcels)).
+
 ## 0.3.0 - 2026-12-09
 
 Before you upgrade:

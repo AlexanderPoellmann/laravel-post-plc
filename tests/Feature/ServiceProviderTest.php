@@ -15,6 +15,7 @@ use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServicesResolver;
 use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnLabelService;
 use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnShipmentFactory;
 use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\Tracking\ParcelTracker;
 use AlexanderPoellmann\LaravelPostPlc\Transport\DefaultSoapClientFactory;
 use AlexanderPoellmann\LaravelPostPlc\Validation\PickupOrderValidator;
 use AlexanderPoellmann\LaravelPostPlc\Validation\ShipmentValidator;
@@ -54,7 +55,8 @@ it('loads package config and registers package services', function (): void {
         ->and(app(AllowedServicesResolver::class))->toBeInstanceOf(AllowedServicesResolver::class)
         ->and(app(ServicePolicy::class))->toBeInstanceOf(ServicePolicy::class)
         ->and(app(ReturnShipmentFactory::class))->toBeInstanceOf(ReturnShipmentFactory::class)
-        ->and(app(ReturnLabelService::class))->toBeInstanceOf(ReturnLabelService::class);
+        ->and(app(ReturnLabelService::class))->toBeInstanceOf(ReturnLabelService::class)
+        ->and(app(ParcelTracker::class))->toBeInstanceOf(ParcelTracker::class);
 });
 
 it('rejects building a real SoapClient in tests that do not fake the transport', function (): void {

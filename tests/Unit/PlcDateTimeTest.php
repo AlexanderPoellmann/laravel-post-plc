@@ -120,3 +120,24 @@ it('recognizes the PLC wire format only for a valid local date and time', functi
     'with fractions' => ['2025-01-31T13:00:00.5', false],
     'impossible date' => ['2025-02-30T13:00:00', false],
 ]);
+
+it('reads a date as local time, or with the offset it has', function (string $input, string $expected, string $timezone): void {
+    $date = PlcDateTime::read($input);
+
+    expect($date->format('Y-m-d\TH:i:s.uP'))->toBe($expected)
+        ->and($date->getTimezone()->getName())->toBe($timezone);
+})->with([
+    'no offset, winter' => ['2026-12-10T10:56:40', '2026-12-10T10:56:40.000000+01:00', 'Europe/Vienna'],
+    'no offset, summer' => ['2026-07-01T10:56:40', '2026-07-01T10:56:40.000000+02:00', 'Europe/Vienna'],
+    'date only' => ['2026-12-14', '2026-12-14T00:00:00.000000+01:00', 'Europe/Vienna'],
+    'seven fraction digits' => ['2026-12-10T10:56:40.1234567', '2026-12-10T10:56:40.123456+01:00', 'Europe/Vienna'],
+    'the local offset' => ['2026-12-10T10:56:40.5+01:00', '2026-12-10T10:56:40.500000+01:00', 'Europe/Vienna'],
+    'another offset' => ['2026-12-10T10:56:40-05:00', '2026-12-10T10:56:40.000000-05:00', '-05:00'],
+    'Z' => ['2026-12-10T10:56:40Z', '2026-12-10T10:56:40.000000+00:00', '+00:00'],
+]);
+
+it('rejects a value it cannot read as a date, without showing it', function (): void {
+    $exception = expectThrown(InvalidArgumentException::class, static fn () => PlcDateTime::read('10.12.2026'));
+
+    expect($exception->getMessage())->toBe('The value is not a date in a supported format.');
+});
