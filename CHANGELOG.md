@@ -4,6 +4,8 @@ All notable changes to `laravel-post-plc` are documented in this file.
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-15
+
 ### Added
 
 - `Tracking\Feed\TrackingFeedFetcher` downloads the tracking feed over SFTP within Austrian Post's connection rules; `post-plc:tracking-feed:unblock` clears the block after a refused key. Needs `phpseclib/phpseclib` ^3 ([README](README.md#tracking-feed-over-sftp)).
