@@ -18,9 +18,8 @@ use XMLReader;
  * Reads a file of Austrian Post's tracking feed ("Trackingdaten an Kunden",
  * XML, structure version 2) into objects.
  *
- * The file is read once, from start to end, with XMLReader: every Header and
- * Event is copied into a small DOM element of its own, so memory grows with the
- * events, not with a DOM tree of the whole file. libxml runs without network
+ * The file is read once, from start to end, with XMLReader; every Header and
+ * Event is copied into a small DOM element of its own. libxml runs without network
  * access (LIBXML_NONET) and without entity substitution or DTD loading, and a
  * document with a DOCTYPE is rejected when the reader reaches it, before the
  * root element. UTF-8, with or without a byte order mark, and UTF-16 with a
@@ -34,12 +33,7 @@ final class TrackingFeedParser
     /** The only TrackingVersion this parser reads. */
     public const string VERSION = '2';
 
-    /**
-     * TrackingData is the root of the current schema. TrackingEvent is the
-     * root of the outdated schema printed in Austrian Post's PDF, and the
-     * schema's own BizTalk property still points at it: a file with that root
-     * is read too, rather than rejected for its name alone.
-     */
+    /** The accepted roots: TrackingData of the current schema, and TrackingEvent of the older one. */
     private const array ROOTS = ['TrackingData', 'TrackingEvent'];
 
     /** The Header elements of the schema, as a set. */

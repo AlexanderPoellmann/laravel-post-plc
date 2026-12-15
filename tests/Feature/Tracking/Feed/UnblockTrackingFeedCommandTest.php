@@ -19,7 +19,7 @@ it('clears the blocked state after confirmation', function (): void {
     Feed::state()->block(CarbonImmutable::parse('2026-03-03 10:17:00', 'Europe/Vienna'));
 
     $this->artisan('post-plc:tracking-feed:unblock')
-        ->expectsOutputToContain('The tracking feed is blocked since 2026-03-03T09:17:00+00:00')
+        ->expectsOutputToContain('The tracking feed has been blocked since 2026-03-03T09:17:00+00:00')
         ->expectsConfirmation('Clear the blocked state, so that the next run connects?', 'yes')
         ->expectsOutputToContain('The tracking feed is no longer blocked.')
         ->assertSuccessful();

@@ -27,7 +27,7 @@ final class UnblockTrackingFeedCommand extends Command
             return self::SUCCESS;
         }
 
-        $this->components->warn(sprintf('The tracking feed is blocked since %s, when Austrian Post refused the key.', $since->toIso8601String()));
+        $this->components->warn(sprintf('The tracking feed has been blocked since %s, when Austrian Post refused the key.', $since->toIso8601String()));
         $this->line('  Five failed logins lock the account at Austrian Post, and only their IT support can unlock it. Fix the username or the key first.');
 
         if (! $this->option('force') && ! $this->confirm('Clear the blocked state, so that the next run connects?')) {

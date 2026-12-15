@@ -24,8 +24,8 @@ use Throwable;
  * a thrown exception stays queued for the next run.
  *
  * It applies none of Austrian Post's rules (interval, lock, blocked state,
- * maintenance window), as ParcelTracker's fake has no rate limit: queue the
- * exception of a rule to test how the application handles it.
+ * maintenance window): queue the exception of a rule to test how the
+ * application handles it.
  */
 final class FakeTrackingFeedFetcher extends TrackingFeedFetcher
 {
@@ -147,7 +147,7 @@ final class FakeTrackingFeedFetcher extends TrackingFeedFetcher
         Assert::assertSame([], $this->runs, sprintf('Expected no run of the tracking feed fetcher, %d were made.', count($this->runs)));
     }
 
-    /** Assert that a run handed this file to the callback, also when the callback threw. */
+    /** Assert that a run handed this file to the callback, even if the callback threw. */
     public function assertHandedOver(string $name): void
     {
         $names = [];

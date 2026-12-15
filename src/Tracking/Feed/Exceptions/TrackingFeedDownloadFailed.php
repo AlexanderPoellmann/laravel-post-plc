@@ -7,8 +7,8 @@ namespace AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\Exceptions;
 use Throwable;
 
 /**
- * The download of a file failed, and the run stopped. Whether Austrian Post
- * keeps a file whose download broke off is not known.
+ * The download of a file failed, and the run stopped. The file may still be
+ * on the server, or Austrian Post may have removed it.
  */
 final class TrackingFeedDownloadFailed extends TrackingFeedException
 {

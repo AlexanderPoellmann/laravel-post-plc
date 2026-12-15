@@ -120,7 +120,7 @@ it('refuses a second connection attempt within a minute without connecting', fun
     $exception = expectRunFails(TrackingFeedThrottled::class, $fetcher);
 
     expect($exception->retryAfter)->toBe(1)
-        ->and($exception->getMessage())->toBe('Austrian Post allows one connection attempt every 60 seconds, and the last one is too recent, so nothing was sent. The next attempt is possible in 1 seconds.')
+        ->and($exception->getMessage())->toBe('Austrian Post allows one connection attempt every 60 seconds, and the last one is too recent, so nothing was sent. The next attempt is possible in 1 second.')
         ->and(array_count_values($connection->calls)['connect mft.post.at:22 (30s)'])->toBe(1);
 
     $this->travel(1)->seconds();
@@ -168,7 +168,7 @@ it('refuses to run while another run holds the lock, without connecting', functi
 
     $exception = expectRunFails(TrackingFeedLocked::class, $fetcher);
 
-    expect($exception->getMessage())->toBe('Another run of the tracking feed is in progress, so nothing was sent to Austrian Post.')
+    expect($exception->getMessage())->toBe('Another run of the tracking feed is in progress, so nothing was sent.')
         ->and($connection->serverCalls())->toBe([])
         ->and(Feed::state()->lastAttemptAt())->toBeNull();
 
@@ -201,7 +201,7 @@ it('blocks every later run when Austrian Post refuses the key, until the state i
     $refused = expectRunFails(TrackingFeedAuthenticationRefused::class, $fetcher);
 
     expect($refused->blockRecorded)->toBeTrue()
-        ->and($refused->getMessage())->toBe('Austrian Post refused the tracking feed key. No further run connects until php artisan post-plc:tracking-feed:unblock: five failed logins lock the account at Austrian Post.')
+        ->and($refused->getMessage())->toBe('Austrian Post refused the tracking feed key. No further run connects until you check the username and the key and run php artisan post-plc:tracking-feed:unblock.')
         ->and($connection->serverCalls())->toBe(['connect mft.post.at:22 (30s)', 'login feed-user', 'disconnect'])
         ->and(Feed::state()->blockedSince()?->equalTo(CarbonImmutable::now()))->toBeTrue();
 
@@ -210,7 +210,7 @@ it('blocks every later run when Austrian Post refuses the key, until the state i
     $blocked = expectRunFails(TrackingFeedBlocked::class, $fetcher);
 
     expect($blocked->blockedSince->equalTo(CarbonImmutable::parse(FEED_NOW, 'Europe/Vienna')))->toBeTrue()
-        ->and($blocked->getMessage())->toBe('The tracking feed is blocked since 2026-03-03T09:17:00+00:00, when Austrian Post refused the key, so nothing was sent. Five failed logins lock the account at Austrian Post. Check the username and the key, then run php artisan post-plc:tracking-feed:unblock.')
+        ->and($blocked->getMessage())->toBe('The tracking feed has been blocked since 2026-03-03T09:17:00+00:00, when Austrian Post refused the key, so nothing was sent. Check the username and the key, then run php artisan post-plc:tracking-feed:unblock.')
         ->and(array_count_values($connection->calls)['login feed-user'])->toBe(1);
 
     $this->artisan('post-plc:tracking-feed:unblock', ['--force' => true])->assertSuccessful();

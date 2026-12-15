@@ -12,7 +12,7 @@ use Throwable;
  * One SFTP connection for one run of the tracking feed fetcher, which calls
  * the methods in this order: loadPrivateKey(), connect(),
  * hostKeyFingerprint(), login(), listFiles(), download() for each file, and
- * disconnect() at the end, also after a failure. The fetcher calls connect()
+ * disconnect() at the end, even after a failure. The fetcher calls connect()
  * and login() at most once.
  *
  * An implementation must not reconnect, retry or delete anything by itself.

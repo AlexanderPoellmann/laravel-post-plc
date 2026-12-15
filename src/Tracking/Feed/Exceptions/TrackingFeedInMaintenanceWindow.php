@@ -6,7 +6,7 @@ namespace AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\Exceptions;
 
 use Carbon\CarbonImmutable;
 
-/** The run falls into Austrian Post's maintenance window. Nothing was sent to Austrian Post. */
+/** The run falls into Austrian Post's maintenance window. */
 final class TrackingFeedInMaintenanceWindow extends TrackingFeedException
 {
     /** @param  CarbonImmutable  $until  the end of the window, in Vienna time */

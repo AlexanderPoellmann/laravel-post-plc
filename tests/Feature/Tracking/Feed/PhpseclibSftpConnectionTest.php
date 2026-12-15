@@ -50,7 +50,7 @@ it('refuses a key it cannot use, without its contents or the passphrase in the m
         (new PhpseclibSftpConnection)->loadPrivateKey($path(), $passphrase);
     });
 
-    expect($exception->getMessage())->toBe("The private key of the tracking feed (PLC_TRACKING_FEED_PRIVATE_KEY) cannot be used: {$reason}. Nothing was sent to Austrian Post.")
+    expect($exception->getMessage())->toBe("The private key of the tracking feed (PLC_TRACKING_FEED_PRIVATE_KEY) cannot be used: {$reason}.")
         ->and($exception->getPrevious())->toBeNull();
 
     if ($passphrase !== null) {

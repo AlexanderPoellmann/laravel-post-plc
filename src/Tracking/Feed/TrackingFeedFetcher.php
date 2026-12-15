@@ -109,14 +109,17 @@ class TrackingFeedFetcher
      * When the callback throws, the run stops, and TrackingFeedCallbackFailed
      * carries the file.
      *
+     * The first six exceptions below are thrown before connecting: nothing is
+     * sent to Austrian Post.
+     *
      * @param  callable(DownloadedFeedFile): mixed  $callback
      *
-     * @throws TrackingFeedNotConfigured when a setting is missing or the key cannot be used; nothing is sent
-     * @throws TrackingFeedDependencyMissing when phpseclib is not installed; nothing is sent
-     * @throws TrackingFeedBlocked after Austrian Post refused the key, until the state is cleared; nothing is sent
-     * @throws TrackingFeedInMaintenanceWindow in Austrian Post's maintenance window; nothing is sent
-     * @throws TrackingFeedLocked when another run is in progress; nothing is sent
-     * @throws TrackingFeedThrottled when the last connection attempt is too recent; nothing is sent
+     * @throws TrackingFeedNotConfigured when a setting is missing or the key cannot be used
+     * @throws TrackingFeedDependencyMissing when phpseclib is not installed
+     * @throws TrackingFeedBlocked after Austrian Post refused the key, until the state is cleared
+     * @throws TrackingFeedInMaintenanceWindow in Austrian Post's maintenance window
+     * @throws TrackingFeedLocked when another run is in progress
+     * @throws TrackingFeedThrottled when the last connection attempt is too recent
      * @throws TrackingFeedConnectionFailed when the connection fails; not retried
      * @throws TrackingFeedHostKeyMismatch when the server's host key is not the configured one; no login is sent
      * @throws TrackingFeedAuthenticationRefused when Austrian Post refuses the key; the fetcher is blocked from then on

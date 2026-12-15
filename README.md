@@ -834,7 +834,7 @@ The response is an array in the shape of the JSON response, a `ShipmentTracking`
 
 ## Tracking feed over SFTP
 
-Austrian Post can also send the tracking events of your parcels as files: the "Trackingdaten an Kunden" service puts an XML file on its SFTP server, `mft.post.at`, several times a day. `TrackingFeedFetcher` downloads these files, and `TrackingFeedParser` reads them. Unlike `ParcelTracker`, this service is meant for scheduled jobs.
+Austrian Post can also send the tracking events of your parcels as files: the "Trackingdaten an Kunden" service puts an XML file on its SFTP server, `mft.post.at`, every hour. `TrackingFeedFetcher` downloads these files, and `TrackingFeedParser` reads them. Unlike `ParcelTracker`, this service is meant for scheduled jobs.
 
 The fetcher needs `phpseclib/phpseclib` ^3, which the package only suggests:
 
@@ -893,8 +893,8 @@ Copy the `SHA256:...` part into `PLC_TRACKING_FEED_HOST_KEY_FINGERPRINT`. Do not
 
 Austrian Post locks the account after five failed logins and allows few connections. The fetcher keeps to these rules and refuses a run, without connecting, when it would break one:
 
-1. **One connection attempt per minute.** Every attempt counts, also a failed one. A run within 60 seconds of the last attempt throws `TrackingFeedThrottled`; `$retryAfter` holds the seconds to wait. `connection_interval` can be longer, never shorter.
-2. **One connection at a time.** A run holds a lock while it is connected. A second run meanwhile throws `TrackingFeedLocked`. The lock is released also when the run fails.
+1. **One connection attempt per minute.** Every attempt counts, including failed ones. A run within 60 seconds of the last attempt throws `TrackingFeedThrottled`; `$retryAfter` holds the seconds to wait. `connection_interval` can be longer, never shorter.
+2. **One connection at a time.** A run holds a lock while it is connected. A second run meanwhile throws `TrackingFeedLocked`. The lock is released even when the run fails.
 3. **One login per run.** A run connects once and logs in once. It never reconnects and never retries.
 4. **A refused key blocks the feed.** When Austrian Post refuses the key, the run throws `TrackingFeedAuthenticationRefused`, and every later run throws `TrackingFeedBlocked`, until you check the username and the key and run `php artisan post-plc:tracking-feed:unblock`. The block does not expire, so a wrong key cannot use up the five logins.
 5. **No connection in the maintenance window.** On Sundays from 15:00 to 17:00, Vienna time, a run throws `TrackingFeedInMaintenanceWindow`; `$until` holds the end. Configure other windows under `maintenance_windows`, as `['day' => 'sunday', 'from' => '15:00', 'until' => '17:00']`; `[]` has none.
@@ -956,7 +956,7 @@ Each refusal and failure has its own exception, all of them a `TrackingFeedExcep
 | `TrackingFeedInMaintenanceWindow` | It is the maintenance window | no |
 | `TrackingFeedLocked` | Another run is connected | no |
 | `TrackingFeedThrottled` | The last attempt is too recent | no |
-| `TrackingFeedConnectionFailed` | The connection failed, also while logging in or listing the directory. A failure while logging in does not block the feed. | yes |
+| `TrackingFeedConnectionFailed` | Connecting, logging in or listing the directory failed. A failure while logging in does not block the feed. | yes |
 | `TrackingFeedHostKeyMismatch` | The server presented another host key, or one that could not be verified. The run disconnects without logging in. | yes |
 | `TrackingFeedAuthenticationRefused` | Austrian Post refused the key; the feed is blocked. `$blockRecorded` is `false` when the blocked state could not be saved. | yes |
 | `TrackingFeedDownloadFailed` | A download failed | yes |

@@ -19,10 +19,12 @@ use Throwable;
  * The SFTP connection of the tracking feed, with phpseclib 3. phpseclib is an
  * optional dependency: this is the only class of the package that uses it.
  *
- * phpseclib's login() sends a "none" request first, as OpenSSH does, and then
- * the key: a query without a signature, and the signed request when the
- * server accepts the key. For an RSA key that the server refuses with
- * rsa-sha2-*, it queries once more with ssh-rsa.
+ * One login() can send several authentication requests: a "none" request,
+ * as OpenSSH does, then a query with the key, and the signed request when the
+ * server accepts the key. A refused key costs two requests; a refused RSA key
+ * costs three, because phpseclib queries once more with ssh-rsa. Austrian Post
+ * may count each request toward its five failed logins, so prefer an Ed25519
+ * or ECDSA key.
  */
 class PhpseclibSftpConnection implements SftpConnection
 {
