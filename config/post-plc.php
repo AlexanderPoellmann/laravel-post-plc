@@ -153,6 +153,39 @@ return [
     ],
 
     /*
+     * Austrian Post's tracking feed ("Trackingdaten an Kunden"): hourly XML
+     * files on Austrian Post's SFTP server, read with TrackingFeedFetcher.
+     * Needs phpseclib/phpseclib ^3. Without a username, private key or host
+     * key fingerprint, the feed is not configured and run() throws
+     * TrackingFeedNotConfigured. Authentication is by key only.
+     */
+    'tracking_feed' => [
+        // A host name: Austrian Post requires the DNS name, so an IP address is rejected.
+        'host' => env('PLC_TRACKING_FEED_HOST', 'mft.post.at'),
+        'port' => env('PLC_TRACKING_FEED_PORT', 22),
+        'username' => env('PLC_TRACKING_FEED_USERNAME'),
+        // The path of the private key file, and its passphrase, if it has one.
+        'private_key' => env('PLC_TRACKING_FEED_PRIVATE_KEY'),
+        'private_key_passphrase' => env('PLC_TRACKING_FEED_PRIVATE_KEY_PASSPHRASE'),
+        // The SHA256 fingerprint of the server's host key, as ssh-keygen -lf prints it.
+        'host_key_fingerprint' => env('PLC_TRACKING_FEED_HOST_KEY_FINGERPRINT'),
+        // Optional. The date the key expires at Austrian Post, as Y-m-d; see keyExpiresInDays().
+        'key_expires_at' => env('PLC_TRACKING_FEED_KEY_EXPIRES_AT'),
+        'directory' => env('PLC_TRACKING_FEED_DIRECTORY', '.'),
+        // Whole seconds, at least 1: for the connection, and for each SFTP request.
+        'timeout' => env('PLC_TRACKING_FEED_TIMEOUT', 30),
+        // Austrian Post allows one connection attempt per minute: whole seconds, at least 60.
+        'connection_interval' => env('PLC_TRACKING_FEED_CONNECTION_INTERVAL', 60),
+        // The cache store of the last attempt, the blocked state and the lock; unset for the default store.
+        // A cache flush clears the blocked state: prefer a store that php artisan cache:clear does not flush.
+        'cache_store' => env('PLC_TRACKING_FEED_CACHE_STORE'),
+        // Austrian Post's maintenance window, in Vienna time. Unset: Sunday 15:00 to 17:00. [] has none.
+        'maintenance_windows' => [
+            ['day' => 'sunday', 'from' => '15:00', 'until' => '17:00'],
+        ],
+    ],
+
+    /*
      * The EU countries, for the customs checks of ShipmentValidator. Special
      * customs territories can differ from their ISO country: bind your own
      * CustomsRequirementResolver when you need postcode-level precision.

@@ -15,10 +15,17 @@ use AlexanderPoellmann\LaravelPostPlc\Resolvers\AllowedServicesResolver;
 use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnLabelService;
 use AlexanderPoellmann\LaravelPostPlc\Returns\ReturnShipmentFactory;
 use AlexanderPoellmann\LaravelPostPlc\Testing\FakePlcTransport;
+use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\CacheTrackingFeedState;
+use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\PhpseclibSftpConnection;
+use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\SftpConnection;
+use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\TrackingFeedFetcher;
+use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\TrackingFeedParser;
+use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\TrackingFeedState;
 use AlexanderPoellmann\LaravelPostPlc\Tracking\ParcelTracker;
 use AlexanderPoellmann\LaravelPostPlc\Transport\DefaultSoapClientFactory;
 use AlexanderPoellmann\LaravelPostPlc\Validation\PickupOrderValidator;
 use AlexanderPoellmann\LaravelPostPlc\Validation\ShipmentValidator;
+use Illuminate\Support\Facades\Artisan;
 
 it('shares the client within a scope and discards response state between scopes', function (): void {
     app()->instance(PlcTransport::class, new FakePlcTransport(['pdfData' => 'private-label']));
@@ -56,7 +63,12 @@ it('loads package config and registers package services', function (): void {
         ->and(app(ServicePolicy::class))->toBeInstanceOf(ServicePolicy::class)
         ->and(app(ReturnShipmentFactory::class))->toBeInstanceOf(ReturnShipmentFactory::class)
         ->and(app(ReturnLabelService::class))->toBeInstanceOf(ReturnLabelService::class)
-        ->and(app(ParcelTracker::class))->toBeInstanceOf(ParcelTracker::class);
+        ->and(app(ParcelTracker::class))->toBeInstanceOf(ParcelTracker::class)
+        ->and(app(TrackingFeedFetcher::class))->toBeInstanceOf(TrackingFeedFetcher::class)
+        ->and(app(TrackingFeedParser::class))->toBeInstanceOf(TrackingFeedParser::class)
+        ->and(app(TrackingFeedState::class))->toBeInstanceOf(CacheTrackingFeedState::class)
+        ->and(app(SftpConnection::class))->toBeInstanceOf(PhpseclibSftpConnection::class)
+        ->and(Artisan::all())->toHaveKey('post-plc:tracking-feed:unblock');
 });
 
 it('rejects building a real SoapClient in tests that do not fake the transport', function (): void {

@@ -35,13 +35,15 @@
         "pestphp/pest": "^4.0",
         "pestphp/pest-plugin-arch": "^4.0",
         "pestphp/pest-plugin-laravel": "^4.0",
+        "phpseclib/phpseclib": "^3.0",
         "phpstan/extension-installer": "^1.4",
         "phpstan/phpstan-deprecation-rules": "^2.0",
         "phpstan/phpstan-phpunit": "^2.0",
         "spatie/laravel-ray": "^1.42"
     },
     "suggest": {
-        "phpunit/phpunit": "Required to use the FakePlcTransport and FakeParcelTracker assertions"
+        "phpseclib/phpseclib": "Required (^3) to download Austrian Post's tracking feed over SFTP with TrackingFeedFetcher",
+        "phpunit/phpunit": "Required to use the FakePlcTransport, FakeParcelTracker and FakeTrackingFeedFetcher assertions"
     },
     "autoload": {
         "psr-4": {

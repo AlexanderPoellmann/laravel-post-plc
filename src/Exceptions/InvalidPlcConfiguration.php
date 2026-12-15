@@ -133,6 +133,25 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
         ));
     }
 
+    public static function ipAddressAsHost(string $key, string $example): self
+    {
+        return new self(sprintf(
+            'The PLC configuration value %s%s must be a host name, such as %s, not an IP address. Austrian Post requires the DNS name.',
+            $key,
+            self::environmentVariable($key),
+            $example,
+        ));
+    }
+
+    public static function invalidHostKeyFingerprint(string $key): self
+    {
+        return new self(sprintf(
+            'The PLC configuration value %s%s must be the SHA256 fingerprint of the server\'s host key, as ssh-keygen -lf prints it: SHA256: followed by 43 characters.',
+            $key,
+            self::environmentVariable($key),
+        ));
+    }
+
     public static function invalidTimezone(string $timezone): self
     {
         return new self(sprintf('The time zone [%s] is not a known time zone identifier. Set post-plc.timezone (PLC_TIMEZONE) to an identifier such as Europe/Vienna.', $timezone));
@@ -166,6 +185,8 @@ final class InvalidPlcConfiguration extends InvalidArgumentException
             'post-plc.endpoints.production' => ' (PLC_ENDPOINT)',
             'post-plc.endpoints.sandbox' => ' (PLC_SANDBOX_ENDPOINT)',
             'post-plc.tracking.endpoint' => ' (PLC_TRACKING_ENDPOINT)',
+            'post-plc.tracking_feed.host' => ' (PLC_TRACKING_FEED_HOST)',
+            'post-plc.tracking_feed.host_key_fingerprint' => ' (PLC_TRACKING_FEED_HOST_KEY_FINGERPRINT)',
             default => '',
         };
     }

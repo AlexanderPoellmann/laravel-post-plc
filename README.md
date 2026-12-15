@@ -64,6 +64,7 @@ The legacy `services.post-plc` configuration remains supported as a fallback.
 | `PLC_CAPABILITIES_CACHE` | `capabilities.cache.enabled` | `true` |
 | `PLC_CAPABILITIES_CACHE_TTL` | `capabilities.cache.ttl` | `21600` seconds |
 | `PLC_TRACKING_*` | `tracking.*` | see [Tracking setup](#tracking-setup) |
+| `PLC_TRACKING_FEED_*` | `tracking_feed.*` | see [Tracking feed setup](#tracking-feed-setup) |
 
 All keys are under `post-plc`. A blank value, such as `PLC_TIMEOUT=` in `.env`, counts as unset for every setting, as `null` does: the default in the table applies. Profile credentials are never inherited, so a blank one is missing (see [Multiple PLC accounts / profiles](#multiple-plc-accounts--profiles)).
 
@@ -830,6 +831,187 @@ $tracker->assertLookedUp('1012345500000000000016');
 The response is an array in the shape of the JSON response, a `ShipmentTracking`, or `null` for an unknown parcel, which is the default. A callable receives the parcel number, `$since` and `$fresh`, and returns one of these or throws, for example a `PostTrackingException`.
 
 `assertLookedUp()` without an argument accepts any parcel, and `assertNothingLookedUp()` expects no lookup. `$tracker->lookups` holds every lookup with `parcelNumber`, `since` and `fresh`. `isConfigured()` is `true` on the fake. Call `fake()` before the code under test resolves the tracker: a `ParcelTracker` that was injected earlier is not replaced.
+
+## Tracking feed over SFTP
+
+Austrian Post can also send the tracking events of your parcels as files: the "Trackingdaten an Kunden" service puts an XML file on its SFTP server, `mft.post.at`, several times a day. `TrackingFeedFetcher` downloads these files, and `TrackingFeedParser` reads them. Unlike `ParcelTracker`, this service is meant for scheduled jobs.
+
+The fetcher needs `phpseclib/phpseclib` ^3, which the package only suggests:
+
+```bash
+composer require phpseclib/phpseclib
+```
+
+Without it, a run throws `TrackingFeedDependencyMissing` and sends nothing.
+
+### Tracking feed setup
+
+Austrian Post sets up the account with your public key and gives you the username. The login uses this key only: no password, no SSH agent, no other key.
+
+```dotenv
+PLC_TRACKING_FEED_USERNAME=
+PLC_TRACKING_FEED_PRIVATE_KEY=/path/to/the/private/key
+PLC_TRACKING_FEED_PRIVATE_KEY_PASSPHRASE=
+PLC_TRACKING_FEED_HOST_KEY_FINGERPRINT=SHA256:...
+PLC_TRACKING_FEED_KEY_EXPIRES_AT=2027-06-30
+```
+
+| Variable | Key under `post-plc.tracking_feed` | Default |
+|---|---|---|
+| `PLC_TRACKING_FEED_HOST` | `host` | `mft.post.at`. An IP address is rejected: Austrian Post requires the DNS name. |
+| `PLC_TRACKING_FEED_PORT` | `port` | `22` |
+| `PLC_TRACKING_FEED_USERNAME` | `username` | none: the feed is not configured |
+| `PLC_TRACKING_FEED_PRIVATE_KEY` | `private_key` | none: the path of the private key file |
+| `PLC_TRACKING_FEED_PRIVATE_KEY_PASSPHRASE` | `private_key_passphrase` | none: the key has no passphrase |
+| `PLC_TRACKING_FEED_HOST_KEY_FINGERPRINT` | `host_key_fingerprint` | none: the feed is not configured |
+| `PLC_TRACKING_FEED_KEY_EXPIRES_AT` | `key_expires_at` | none. The date the key expires at Austrian Post, as `Y-m-d`. |
+| `PLC_TRACKING_FEED_DIRECTORY` | `directory` | `.`, the directory you land in after the login |
+| `PLC_TRACKING_FEED_TIMEOUT` | `timeout` | `30` seconds, for the connection and for each SFTP request |
+| `PLC_TRACKING_FEED_CONNECTION_INTERVAL` | `connection_interval` | `60` seconds, at least `60` |
+| `PLC_TRACKING_FEED_CACHE_STORE` | `cache_store` | none: the default cache store |
+| none | `maintenance_windows` | Sunday 15:00 to 17:00, Vienna time |
+
+Without a username, a private key or a host key fingerprint, `isConfigured()` is `false`, and `run()` throws `TrackingFeedNotConfigured` with the missing keys. The values follow the same rules as the PLC settings: a blank value counts as unset.
+
+The host key fingerprint ties the connection to Austrian Post's server: the fetcher compares it with the key the server presents and logs in only when they match. Take it from a connection you made yourself. Connect once by hand from the server that will run the job, with your key:
+
+```bash
+sftp -i /path/to/the/private/key your-username@mft.post.at
+```
+
+`sftp` shows the fingerprint and asks whether to trust the host. Compare the fingerprint with the one Austrian Post gives you, if they gave you one; then answer `yes`. `sftp` saves the host key in `~/.ssh/known_hosts`. Print its fingerprint with:
+
+```bash
+ssh-keygen -lf ~/.ssh/known_hosts -F mft.post.at
+```
+
+Copy the `SHA256:...` part into `PLC_TRACKING_FEED_HOST_KEY_FINGERPRINT`. Do not take the fingerprint from a tool that asks the server for its key without logging in: it would trust whatever answers.
+
+`$fetcher->keyExpiresInDays()` returns the days until `key_expires_at`, negative once it has passed, or `null` without a date. Check it in a scheduled job, so you can order a new key in time.
+
+### The rules of the feed
+
+Austrian Post locks the account after five failed logins and allows few connections. The fetcher keeps to these rules and refuses a run, without connecting, when it would break one:
+
+1. **One connection attempt per minute.** Every attempt counts, also a failed one. A run within 60 seconds of the last attempt throws `TrackingFeedThrottled`; `$retryAfter` holds the seconds to wait. `connection_interval` can be longer, never shorter.
+2. **One connection at a time.** A run holds a lock while it is connected. A second run meanwhile throws `TrackingFeedLocked`. The lock is released also when the run fails.
+3. **One login per run.** A run connects once and logs in once. It never reconnects and never retries.
+4. **A refused key blocks the feed.** When Austrian Post refuses the key, the run throws `TrackingFeedAuthenticationRefused`, and every later run throws `TrackingFeedBlocked`, until you check the username and the key and run `php artisan post-plc:tracking-feed:unblock`. The block does not expire, so a wrong key cannot use up the five logins.
+5. **No connection in the maintenance window.** On Sundays from 15:00 to 17:00, Vienna time, a run throws `TrackingFeedInMaintenanceWindow`; `$until` holds the end. Configure other windows under `maintenance_windows`, as `['day' => 'sunday', 'from' => '15:00', 'until' => '17:00']`; `[]` has none.
+6. **Only feed files.** A run downloads only files named `POSTAG_<debtor>_<YYYYMMDDhhmmss>_TE.xml`, the extension in any case, oldest first. It leaves every other file on the server and lists it in the result.
+
+The last attempt, the blocked state and the lock are in the cache store `cache_store`. With several servers, use a store that they share. `php artisan cache:clear` flushes the default store, which removes the blocked state as well: a run after a flush logs in again with a key Austrian Post refused. Use a store for the feed that is not flushed, or bind your own `TrackingFeedState`, for example one that keeps the state in the database.
+
+The fetcher deletes nothing. Austrian Post removes a file from the server once it is downloaded.
+
+### Running the feed
+
+`run()` takes a callback. It downloads the first file, calls the callback with it, then downloads the next one:
+
+```php
+use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\DownloadedFeedFile;
+use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\TrackingFeedFetcher;
+use Illuminate\Support\Facades\Storage;
+
+$result = app(TrackingFeedFetcher::class)->run(function (DownloadedFeedFile $file): void {
+    Storage::disk('local')->put('tracking-feed/'.$file->name(), $file->contents());
+
+    ProcessTrackingFeedFile::dispatch($file->name());
+});
+
+$result->downloaded; // the names handed to the callback, in order
+$result->ignored;    // the names on the server that are not feed files
+$result->milliseconds();
+```
+
+Save the file first, and parse it after. Austrian Post removes a downloaded file, so the copy you save is the only one. `DownloadedFeedFile` has `name()`, `contents()`, `size()` in bytes and `downloadedAt()`; the fetcher does not parse it.
+
+When the callback throws, the run stops, disconnects and throws `TrackingFeedCallbackFailed`. Its `$feedFile` holds the file with its contents, and the callback's exception is the previous one. Save the file from there. When a download fails, the run stops and throws `TrackingFeedDownloadFailed` with the `$remoteName`; check on the server whether the file is still there. Both have `$downloaded`, the files handed over before.
+
+Run it from the scheduler, for example every hour at minute 17:
+
+```php
+// routes/console.php
+use Illuminate\Support\Facades\Schedule;
+
+// StoreTrackingFeedFile: your invokable class with the callback above.
+Schedule::call(fn () => app(TrackingFeedFetcher::class)->run(new StoreTrackingFeedFile))
+    ->name('post-plc-tracking-feed')
+    ->hourlyAt(17)
+    ->withoutOverlapping()
+    ->onOneServer();
+```
+
+`withoutOverlapping()` and `onOneServer()` keep a second run from starting at all; the fetcher's own lock and interval apply as well.
+
+### Tracking feed errors
+
+Each refusal and failure has its own exception, all of them a `TrackingFeedException`:
+
+| Exception | What happened | Connected? |
+|---|---|---|
+| `TrackingFeedNotConfigured` | A setting is missing, or the private key cannot be read with the passphrase | no |
+| `TrackingFeedDependencyMissing` | `phpseclib/phpseclib` is not installed | no |
+| `TrackingFeedBlocked` | A refused key blocked the feed; see rule 4 | no |
+| `TrackingFeedInMaintenanceWindow` | It is the maintenance window | no |
+| `TrackingFeedLocked` | Another run is connected | no |
+| `TrackingFeedThrottled` | The last attempt is too recent | no |
+| `TrackingFeedConnectionFailed` | The connection failed, also while logging in or listing the directory. A failure while logging in does not block the feed. | yes |
+| `TrackingFeedHostKeyMismatch` | The server presented another host key, or one that could not be verified. The run disconnects without logging in. | yes |
+| `TrackingFeedAuthenticationRefused` | Austrian Post refused the key; the feed is blocked. `$blockRecorded` is `false` when the blocked state could not be saved. | yes |
+| `TrackingFeedDownloadFailed` | A download failed | yes |
+| `TrackingFeedCallbackFailed` | The callback threw | yes |
+
+The messages never contain the passphrase, the key or the contents of a file.
+
+### Reading a feed file
+
+```php
+use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\TrackingFeedParser;
+
+$file = app(TrackingFeedParser::class)->parse(Storage::disk('local')->get('tracking-feed/'.$name));
+
+foreach ($file->events() as $event) {
+    $event->IdentCode;           // "1012345500000000000016"
+    $event->EventTimestamp;      // CarbonImmutable
+    $event->ParcelEventTypeCode; // "ZU"
+    $event->dedupeKey();         // to recognize an event you have already stored
+}
+```
+
+A file has one or more `batches`, each a `TrackingFeedBatch` with the header fields (`DebitorPayer`, `Customer`, `CreationDate`, `EventCount`, `TrackingVersion`) and its `events`. `events()` returns the events of all batches, and `isEmpty()` is `true` for a file without events: Austrian Post sends a file with only the header when nothing happened.
+
+`TrackingFeedEvent` has every field of the file, with the names Austrian Post uses: `ParcelEventId`, `IdentCode`, `ReferenceIdentCode`, `ReferencedParcelIdentCode`, `ColliRefNr`, `CustomerNumber`, `CustomerShipmentNr`, `ShpRefNr`, `CostCenterRefNr`, `AlternativeRefNr`, `EventTimestamp`, `EventCountry`, `EventPostalCode`, `EventCity`, `BranchKey`, `ParcelEventTypeCode`, `ParcelEventReasonCode`, `ShipmentState`, `Weight`, `ConsigneeName`, `Remark`, `SAPOrderNr` and `SAPInvoiceNr`. An empty value is `null`. The codes are strings, `ParcelEventId` is an `int`, and `Weight` is a decimal string such as `"2.050"`. Dates are read as in the tracking web service: in `post-plc.timezone` without an offset. `extra()` returns the elements the package does not know, so a new field Austrian Post adds is not lost.
+
+`dedupeKey()` is the `ParcelEventId`, or, without one, a hash of the parcel number, the time, the type and the reason code.
+
+The parser throws `InvalidTrackingFeedFile` when the file cannot be trusted: it is not well-formed XML or was cut off, it has a DOCTYPE, a required field is missing, a value has the wrong type, `TrackingVersion` is not `2`, or `EventCount` in a header does not match the events. The message gives the position, such as `batch 1, event 37: missing IdentCode`, never the contents. The parser loads nothing over the network.
+
+### Faking the tracking feed
+
+`TrackingFeedFetcher::fake()` replaces the fetcher in the container. It needs no configuration and no phpseclib:
+
+```php
+$feed = TrackingFeedFetcher::fake([
+    'POSTAG_0000000000_20260302110801_TE.xml' => $xml,
+]);
+
+// ... run the code that runs the feed ...
+
+$feed->assertHandedOver('POSTAG_0000000000_20260302110801_TE.xml');
+```
+
+The fake hands each queued file to the callback once, in the order you queued them. Like `ParcelTracker::fake()`, it applies none of the rules: to test how your code handles a refusal, queue the exception.
+
+| Method | Behavior |
+|---|---|
+| `queueFile($name, $contents)` | Queues a file. The name must be a feed file name. |
+| `queueException($exception)` | The run that reaches it throws it; the files after it wait for the next run. |
+| `ignore(...$names)` | Lists the names in the result as ignored. |
+| `keyExpiresIn($days)` | The value of `keyExpiresInDays()`. |
+| `assertRan(?$times)`, `assertNotRan()`, `assertHandedOver($name)` | PHPUnit assertions. |
+
+An exception of the callback is wrapped in `TrackingFeedCallbackFailed`, as the fetcher does. `$feed->runs` holds the result or the exception of each run.
 
 ## Testing your application
 

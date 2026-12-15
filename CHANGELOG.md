@@ -4,6 +4,12 @@ All notable changes to `laravel-post-plc` are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- `Tracking\Feed\TrackingFeedFetcher` downloads Austrian Post's tracking feed files over SFTP and hands each one to a callback. It keeps to Austrian Post's rules: one connection attempt per minute, one connection at a time, one key login per run, no connection in the maintenance window, and no further login after a refused key until `php artisan post-plc:tracking-feed:unblock`. It needs `phpseclib/phpseclib` ^3, which the package suggests ([README](README.md#tracking-feed-over-sftp)).
+- `Tracking\Feed\TrackingFeedParser` reads the feed's XML files (version 2) into batches and events, and rejects incomplete files ([README](README.md#reading-a-feed-file)).
+- `TrackingFeedFetcher::fake()` for tests ([README](README.md#faking-the-tracking-feed)).
+
 ## 0.4.0 - 2026-12-11
 
 ### Added

@@ -9,3 +9,7 @@ arch('source files use strict types')
 arch('production code has no debugging helpers')
     ->expect('AlexanderPoellmann\\LaravelPostPlc')
     ->not->toUse(['dd', 'dump', 'ray']);
+
+arch('only the SFTP connection of the tracking feed uses the optional phpseclib')
+    ->expect('phpseclib3')
+    ->toOnlyBeUsedIn('AlexanderPoellmann\\LaravelPostPlc\\Tracking\\Feed\\PhpseclibSftpConnection');
