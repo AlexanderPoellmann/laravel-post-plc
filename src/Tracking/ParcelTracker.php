@@ -211,7 +211,7 @@ class ParcelTracker
         $key = self::KEY_PREFIX.'requests:'.$this->configuration->rateLimitIdentity();
         $limit = $this->configuration->maxRequestsPerHour;
 
-        if ($this->limiter->tooManyAttempts($key, $limit) || $this->limiter->hit($key, self::RATE_LIMIT_SECONDS) > $limit) {
+        if ($this->limiter->tooManyAttempts($key, $limit) || $this->limiter->increment($key, self::RATE_LIMIT_SECONDS) > $limit) {
             throw new TrackingRateLimitExceeded($this->limiter->availableIn($key), $limit);
         }
     }
