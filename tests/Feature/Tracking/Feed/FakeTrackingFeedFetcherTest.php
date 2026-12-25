@@ -89,9 +89,15 @@ it('lists ignored names and reports the configured key expiry', function (): voi
         ->and((new FakeTrackingFeedFetcher)->keyExpiresInDays())->toBeNull();
 });
 
+it('queues files with either prefix', function (): void {
+    $fake = TrackingFeedFetcher::fake([Feed::LIVE_EMPTY_FILE => Feed::contents(Feed::LIVE_EMPTY_FILE)])->queueFile(Feed::name(), 'contents');
+
+    expect($fake->run(static fn (): null => null)->downloaded)->toBe([Feed::LIVE_EMPTY_FILE, Feed::name()]);
+});
+
 it('refuses to queue a name that is not a feed file', function (): void {
     expect(static fn () => TrackingFeedFetcher::fake(['README.txt' => 'readme']))
-        ->toThrow(InvalidArgumentException::class, 'README.txt is not a tracking feed file name, such as POSTAG_0000000000_20260302110801_TE.xml. Use ignore() for other names.');
+        ->toThrow(InvalidArgumentException::class, 'README.txt is not a tracking feed file name, such as POSTTRACK_0000000000_20261215104009_TE.xml or POSTAG_0000000000_20260302110801_TE.xml. Use ignore() for other names.');
 });
 
 it('fails its assertions when the runs do not match', function (): void {

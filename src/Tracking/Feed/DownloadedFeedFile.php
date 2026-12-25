@@ -21,7 +21,7 @@ final readonly class DownloadedFeedFile
         private CarbonImmutable $downloadedAt,
     ) {}
 
-    /** The file name on the server, such as POSTAG_0012345678_20251217110854_TE.xml. */
+    /** The file name on the server, such as POSTTRACK_0012345678_20251217110854_TE.xml. */
     public function name(): string
     {
         return $this->name;

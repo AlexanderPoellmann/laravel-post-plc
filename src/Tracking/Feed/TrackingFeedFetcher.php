@@ -32,7 +32,8 @@ use Throwable;
  * - one login per run, no reconnect and no retry within a run;
  * - no run after a refused key, until the blocked state is cleared;
  * - no connection in a maintenance window;
- * - only files named POSTAG_<debtor>_<YYYYMMDDhhmmss>_TE.xml are downloaded.
+ * - only files named POSTTRACK_<debtor>_<YYYYMMDDhhmmss>_TE.xml or
+ *   POSTAG_<debtor>_<YYYYMMDDhhmmss>_TE.xml are downloaded.
  *
  * The server removes a file once it is downloaded. Each file is therefore
  * handed to the callback right after its download, and the next file is
@@ -41,8 +42,13 @@ use Throwable;
  */
 class TrackingFeedFetcher
 {
-    /** The names of the files Austrian Post places; only the extension may be in any case. */
-    public const string FILE_NAME_PATTERN = '/^POSTAG_\d+_(?<timestamp>\d{14})_TE\.[xX][mM][lL]$/D';
+    /**
+     * The names of the files Austrian Post places: POSTTRACK_ (the files of the
+     * live feed) or POSTAG_ (the name in Austrian Post's description), the
+     * debtor number, the creation time and _TE. Only the extension may be in
+     * any case.
+     */
+    public const string FILE_NAME_PATTERN = '/^(?:POSTTRACK|POSTAG)_\d+_(?<timestamp>\d{14})_TE\.[xX][mM][lL]$/D';
 
     /** The longest a run holds the lock, in case its process dies without releasing it. */
     public const int LOCK_SECONDS = 1800;
@@ -228,6 +234,8 @@ class TrackingFeedFetcher
 
     /**
      * Austrian Post's files in the order they were created, and the other names.
+     * The order is that of the timestamp in the name, whatever the prefix; the
+     * name decides between equal timestamps.
      *
      * @param  list<string>  $names
      * @return array{list<string>, list<string>}

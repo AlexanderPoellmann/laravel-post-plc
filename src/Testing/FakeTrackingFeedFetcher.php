@@ -52,7 +52,7 @@ final class FakeTrackingFeedFetcher extends TrackingFeedFetcher
     public function queueFile(string $name, string $contents): self
     {
         if (! self::matchesFileName($name)) {
-            throw new InvalidArgumentException(sprintf('%s is not a tracking feed file name, such as POSTAG_0000000000_20260302110801_TE.xml. Use ignore() for other names.', $name));
+            throw new InvalidArgumentException(sprintf('%s is not a tracking feed file name, such as POSTTRACK_0000000000_20261215104009_TE.xml or POSTAG_0000000000_20260302110801_TE.xml. Use ignore() for other names.', $name));
         }
 
         $this->queue[] = [$name, $contents];

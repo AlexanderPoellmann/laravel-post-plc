@@ -17,8 +17,12 @@ final readonly class TrackingFeedBatch
      * @param  array<string, ?string>  $extra  header elements the schema does not list, by name
      */
     public function __construct(
-        /** The debtor number of the sender, who receives the tracking data. */
-        public string $DebitorPayer,
+        /**
+         * The debtor number of the sender, who receives the tracking data. Null
+         * when the element is empty, as Austrian Post sends it; the file name
+         * carries the debtor number.
+         */
+        public ?string $DebitorPayer,
         /** The customer's name according to the contract. */
         public ?string $Customer,
         /** When Austrian Post created the file. Without an offset, the time is read in post-plc.timezone. */

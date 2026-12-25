@@ -59,9 +59,9 @@ final class TrackingFeedFixtures
     }
 
     /** A file name of the feed for this creation time (YYYYMMDDhhmmss). */
-    public static function name(string $created = '20260302110801', string $debtor = '0000000000'): string
+    public static function name(string $created = '20260302110801', string $debtor = '0000000000', string $prefix = 'POSTAG'): string
     {
-        return "POSTAG_{$debtor}_{$created}_TE.xml";
+        return "{$prefix}_{$debtor}_{$created}_TE.xml";
     }
 
     /** The fixture with three events. */
@@ -69,6 +69,9 @@ final class TrackingFeedFixtures
 
     /** The fixture without events. */
     public const string EMPTY_FILE = 'POSTAG_0000000000_20260302120801_TE.xml';
+
+    /** The real file of the live feed: no events, an empty DebitorPayer, a byte order mark. */
+    public const string LIVE_EMPTY_FILE = 'POSTTRACK_0000000000_20261215104009_TE.xml';
 
     public const string NAMESPACE = 'http://Post.at/Pis/TrackingProcessor/Default/TrackingEvent_V2.0.0';
 

@@ -898,7 +898,7 @@ Austrian Post locks the account after five failed logins and allows few connecti
 3. **One login per run.** A run connects once and logs in once. It never reconnects and never retries.
 4. **A refused key blocks the feed.** When Austrian Post refuses the key, the run throws `TrackingFeedAuthenticationRefused`, and every later run throws `TrackingFeedBlocked`, until you check the username and the key and run `php artisan post-plc:tracking-feed:unblock`. The block does not expire, so a wrong key cannot use up the five logins.
 5. **No connection in the maintenance window.** On Sundays from 15:00 to 17:00, Vienna time, a run throws `TrackingFeedInMaintenanceWindow`; `$until` holds the end. Configure other windows under `maintenance_windows`, as `['day' => 'sunday', 'from' => '15:00', 'until' => '17:00']`; `[]` has none.
-6. **Only feed files.** A run downloads only files named `POSTAG_<debtor>_<YYYYMMDDhhmmss>_TE.xml`, the extension in any case, oldest first. It leaves every other file on the server and lists it in the result.
+6. **Only feed files.** A run downloads only files named `POSTTRACK_<debtor>_<YYYYMMDDhhmmss>_TE.xml` or `POSTAG_<debtor>_<YYYYMMDDhhmmss>_TE.xml`, the extension in any case, oldest first by the timestamp in the name, whatever the prefix. The live feed sends `POSTTRACK_`; `POSTAG_` is the name in Austrian Post's description. A run leaves every other file on the server and lists it in the result.
 
 The last attempt, the blocked state and the lock are in the cache store `cache_store`. With several servers, use a store that they share. `php artisan cache:clear` flushes the default store, which removes the blocked state as well: a run after a flush logs in again with a key Austrian Post refused. Use a store for the feed that is not flushed, or bind your own `TrackingFeedState`, for example one that keeps the state in the database.
 
@@ -979,7 +979,7 @@ foreach ($file->events() as $event) {
 }
 ```
 
-A file has one or more `batches`, each a `TrackingFeedBatch` with the header fields (`DebitorPayer`, `Customer`, `CreationDate`, `EventCount`, `TrackingVersion`) and its `events`. `events()` returns the events of all batches, and `isEmpty()` is `true` for a file without events: Austrian Post sends a file with only the header when nothing happened.
+A file has one or more `batches`, each a `TrackingFeedBatch` with the header fields (`DebitorPayer`, `Customer`, `CreationDate`, `EventCount`, `TrackingVersion`) and its `events`. `DebitorPayer` and `Customer` are `null` when empty, as Austrian Post sends them in a file without events; the debtor number is also in the file name. `events()` returns the events of all batches, and `isEmpty()` is `true` for a file without events: Austrian Post sends a file with only the header when nothing happened.
 
 `TrackingFeedEvent` has every field of the file, with the names Austrian Post uses: `ParcelEventId`, `IdentCode`, `ReferenceIdentCode`, `ReferencedParcelIdentCode`, `ColliRefNr`, `CustomerNumber`, `CustomerShipmentNr`, `ShpRefNr`, `CostCenterRefNr`, `AlternativeRefNr`, `EventTimestamp`, `EventCountry`, `EventPostalCode`, `EventCity`, `BranchKey`, `ParcelEventTypeCode`, `ParcelEventReasonCode`, `ShipmentState`, `Weight`, `ConsigneeName`, `Remark`, `SAPOrderNr` and `SAPInvoiceNr`. An empty value is `null`. The codes are strings, `ParcelEventId` is an `int`, and `Weight` is a decimal string such as `"2.050"`. Dates are read as in the tracking web service: in `post-plc.timezone` without an offset. `extra()` returns the elements the package does not know, so a new field Austrian Post adds is not lost.
 
@@ -993,19 +993,19 @@ The parser throws `InvalidTrackingFeedFile` when the file cannot be trusted: it 
 
 ```php
 $feed = TrackingFeedFetcher::fake([
-    'POSTAG_0000000000_20260302110801_TE.xml' => $xml,
+    'POSTTRACK_0000000000_20261215104009_TE.xml' => $xml,
 ]);
 
 // ... run the code that runs the feed ...
 
-$feed->assertHandedOver('POSTAG_0000000000_20260302110801_TE.xml');
+$feed->assertHandedOver('POSTTRACK_0000000000_20261215104009_TE.xml');
 ```
 
 The fake hands each queued file to the callback once, in the order you queued them. Like `ParcelTracker::fake()`, it applies none of the rules: to test how your code handles a refusal, queue the exception.
 
 | Method | Behavior |
 |---|---|
-| `queueFile($name, $contents)` | Queues a file. The name must be a feed file name. |
+| `queueFile($name, $contents)` | Queues a file. The name must be a feed file name, with `POSTTRACK_` or `POSTAG_`. |
 | `queueException($exception)` | The run that reaches it throws it; the files after it wait for the next run. |
 | `ignore(...$names)` | Lists the names in the result as ignored. |
 | `keyExpiresIn($days)` | The value of `keyExpiresInDays()`. |

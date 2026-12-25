@@ -21,6 +21,7 @@ use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\Exceptions\TrackingFeedThrot
 use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\PhpseclibSftpConnection;
 use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\SftpConnection;
 use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\TrackingFeedFetcher;
+use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\TrackingFeedParser;
 use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\TrackingFeedState;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\Lock;
@@ -92,6 +93,44 @@ it('downloads each file and hands it over before downloading the next, oldest fi
         ->and($file->contents())->toBe('first')
         ->and($file->size())->toBe(5)
         ->and($file->downloadedAt()->equalTo(CarbonImmutable::now()))->toBeTrue();
+});
+
+it('downloads the POSTTRACK_ files of the live feed', function (): void {
+    $connection = new FakeSftpConnection([Feed::LIVE_EMPTY_FILE => Feed::contents(Feed::LIVE_EMPTY_FILE)]);
+    $saved = [];
+
+    $result = Feed::fetcher($connection)->run(savingCallback($connection, $saved));
+
+    expect($connection->calls)->toContain('download '.Feed::LIVE_EMPTY_FILE, 'callback '.Feed::LIVE_EMPTY_FILE)
+        ->and($result->downloaded)->toBe([Feed::LIVE_EMPTY_FILE])
+        ->and($result->ignored)->toBe([])
+        ->and($saved[Feed::LIVE_EMPTY_FILE]->contents())->toBe(Feed::contents(Feed::LIVE_EMPTY_FILE))
+        ->and((new TrackingFeedParser)->parse($saved[Feed::LIVE_EMPTY_FILE]->contents())->isEmpty())->toBeTrue();
+});
+
+it('orders POSTTRACK_ and POSTAG_ files together by the timestamp in the name, then by name', function (): void {
+    $connection = new FakeSftpConnection([
+        Feed::name('20261215104009', '0000000001', 'POSTTRACK') => 'fourth',
+        Feed::name('20261215090000', '9999999999', 'POSTAG') => 'second',
+        Feed::name('20261215090000', '0000000000', 'POSTTRACK') => 'third',
+        Feed::name('20261214230000', '9999999999', 'POSTTRACK') => 'first',
+        'posttrack_0000000000_20261215080000_te.xml' => 'lowercase',
+        'POSTTRACK_0000000000_20261215080000_TE.csv' => 'csv',
+    ]);
+
+    $result = Feed::fetcher($connection)->run(savingCallback($connection));
+
+    expect($result->downloaded)->toBe([
+        'POSTTRACK_9999999999_20261214230000_TE.xml',
+        'POSTAG_9999999999_20261215090000_TE.xml',
+        'POSTTRACK_0000000000_20261215090000_TE.xml',
+        'POSTTRACK_0000000001_20261215104009_TE.xml',
+    ])->and(array_values(array_filter($connection->calls, static fn (string $call): bool => str_starts_with($call, 'download '))))->toBe([
+        'download POSTTRACK_9999999999_20261214230000_TE.xml',
+        'download POSTAG_9999999999_20261215090000_TE.xml',
+        'download POSTTRACK_0000000000_20261215090000_TE.xml',
+        'download POSTTRACK_0000000001_20261215104009_TE.xml',
+    ])->and($result->ignored)->toBe(['POSTTRACK_0000000000_20261215080000_TE.csv', 'posttrack_0000000000_20261215080000_te.xml']);
 });
 
 it('lists and downloads in the configured directory, with the configured host, port and timeout', function (): void {
@@ -484,6 +523,13 @@ it('recognizes the file names of the feed', function (string $name, bool $matche
     expect(TrackingFeedFetcher::matchesFileName($name))->toBe($matches);
 })->with([
     ['POSTAG_0000000000_20260302110801_TE.xml', true],
+    ['POSTTRACK_0000000000_20261215104009_TE.xml', true],
+    ['POSTTRACK_0000000000_20261215104009_TE.XML', true],
+    ['posttrack_0000000000_20261215104009_TE.xml', false],
+    ['POSTTRACKS_0000000000_20261215104009_TE.xml', false],
+    ['POSTTRACK__20261215104009_TE.xml', false],
+    ['POSTTRACK_0000000000_20261215104009.xml', false],
+    ['POST_0000000000_20261215104009_TE.xml', false],
     ['POSTAG_0000000000_20260302110801_TE.Xml', true],
     ['POSTAG_0000000000_20260302110801_TE.csv', false],
     ['POSTAG_0000000000_20260302110801_TE.xml.tmp', false],

@@ -45,7 +45,14 @@ final class TrackingFeedParser
         'TrackingVersion' => true,
     ];
 
-    private const array REQUIRED_HEADER_ELEMENTS = ['DebitorPayer', 'CreationDate', 'EventCount', 'TrackingVersion'];
+    /** Header elements that must have a value. */
+    private const array REQUIRED_HEADER_ELEMENTS = ['CreationDate', 'EventCount', 'TrackingVersion'];
+
+    /**
+     * Header elements that the schema requires, but that may be empty: Austrian
+     * Post sends an empty DebitorPayer, and the file name carries the debtor number.
+     */
+    private const array PRESENT_HEADER_ELEMENTS = ['DebitorPayer'];
 
     /** The Event elements of the schema, in schema order, as a set. */
     private const array EVENT_ELEMENTS = [
@@ -220,7 +227,7 @@ final class TrackingFeedParser
     }
 
     /**
-     * @return array{DebitorPayer: string, Customer: ?string, CreationDate: CarbonImmutable, EventCount: int, TrackingVersion: string, extra: array<string, ?string>}
+     * @return array{DebitorPayer: ?string, Customer: ?string, CreationDate: CarbonImmutable, EventCount: int, TrackingVersion: string, extra: array<string, ?string>}
      *
      * @throws InvalidTrackingFeedFile
      */
@@ -228,6 +235,12 @@ final class TrackingFeedParser
     {
         $fail = static fn (string $problem): InvalidTrackingFeedFile => InvalidTrackingFeedFile::forBatch($batch, "Header: {$problem}");
         [$values, $extra] = $this->values($node, self::HEADER_ELEMENTS, $fail);
+
+        foreach (self::PRESENT_HEADER_ELEMENTS as $required) {
+            if (! array_key_exists($required, $values)) {
+                throw InvalidTrackingFeedFile::forBatch($batch, "missing {$required}");
+            }
+        }
 
         foreach (self::REQUIRED_HEADER_ELEMENTS as $required) {
             if (($values[$required] ?? null) === null) {
@@ -248,7 +261,7 @@ final class TrackingFeedParser
         }
 
         return [
-            'DebitorPayer' => (string) $values['DebitorPayer'],
+            'DebitorPayer' => $values['DebitorPayer'],
             'Customer' => $values['Customer'] ?? null,
             'CreationDate' => $this->dateTime((string) $values['CreationDate'], 'CreationDate', $fail),
             'EventCount' => (int) $count,

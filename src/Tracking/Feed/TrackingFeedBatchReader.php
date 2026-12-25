@@ -15,7 +15,7 @@ use Closure;
  */
 final class TrackingFeedBatchReader
 {
-    /** @var ?array{DebitorPayer: string, Customer: ?string, CreationDate: CarbonImmutable, EventCount: int, TrackingVersion: string, extra: array<string, ?string>} */
+    /** @var ?array{DebitorPayer: ?string, Customer: ?string, CreationDate: CarbonImmutable, EventCount: int, TrackingVersion: string, extra: array<string, ?string>} */
     private ?array $header = null;
 
     /** @var list<TrackingFeedEvent> */
@@ -25,7 +25,7 @@ final class TrackingFeedBatchReader
     public function __construct(public readonly int $number) {}
 
     /**
-     * @param  array{DebitorPayer: string, Customer: ?string, CreationDate: CarbonImmutable, EventCount: int, TrackingVersion: string, extra: array<string, ?string>}  $header
+     * @param  array{DebitorPayer: ?string, Customer: ?string, CreationDate: CarbonImmutable, EventCount: int, TrackingVersion: string, extra: array<string, ?string>}  $header
      *
      * @throws InvalidTrackingFeedFile when the batch has a Header already
      */

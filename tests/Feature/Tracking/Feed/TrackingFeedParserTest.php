@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use AlexanderPoellmann\LaravelPostPlc\Tests\Support\TrackingFeedFixtures as Feed;
 use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\Exceptions\InvalidTrackingFeedFile;
+use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\TrackingFeedBatch;
 use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\TrackingFeedEvent;
 use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\TrackingFeedFile;
 use AlexanderPoellmann\LaravelPostPlc\Tracking\Feed\TrackingFeedParser;
@@ -111,6 +112,45 @@ it('reads a file without events as an empty file', function (): void {
         ->and($file->batches[0]->EventCount)->toBe(0);
 });
 
+it('reads the real empty file of the live feed, with its byte order mark and empty DebitorPayer', function (): void {
+    $xml = Feed::contents(Feed::LIVE_EMPTY_FILE);
+
+    expect(strlen($xml))->toBe(332)
+        ->and(str_starts_with($xml, "\xEF\xBB\xBF<ns0:TrackingData "))->toBeTrue();
+
+    $file = parseFeed($xml);
+
+    expect($file->isEmpty())->toBeTrue()
+        ->and($file->events())->toBe([])
+        ->and($file->batches)->toHaveCount(1);
+
+    $batch = $file->batches[0];
+
+    expect($batch->DebitorPayer)->toBeNull()
+        ->and($batch->Customer)->toBeNull()
+        ->and($batch->CreationDate->format('Y-m-d\TH:i:s.vP e'))->toBe('2026-12-15T10:40:08.000+01:00 Europe/Vienna')
+        ->and($batch->EventCount)->toBe(0)
+        ->and($batch->TrackingVersion)->toBe('2')
+        ->and($batch->events)->toBe([])
+        ->and($batch->extra())->toBe([]);
+});
+
+it('accepts an empty DebitorPayer in any batch, also one with events', function (string $empty): void {
+    $xml = Feed::file([
+        Feed::batch([Feed::event(['IdentCode' => '00000000000001'])]),
+        Feed::batch([Feed::event(['IdentCode' => '00000000000002'])], ['DebitorPayer' => '0000000001']),
+    ]);
+    $xml = str_replace('<DebitorPayer>0000000000</DebitorPayer>', $empty, $xml);
+    $file = parseFeed($xml);
+
+    expect(array_map(static fn (TrackingFeedBatch $batch): ?string => $batch->DebitorPayer, $file->batches))->toBe([null, '0000000001'])
+        ->and(array_map(static fn (TrackingFeedEvent $event): string => $event->IdentCode, $file->events()))->toBe(['00000000000001', '00000000000002']);
+})->with([
+    'start and end tag' => ['<DebitorPayer></DebitorPayer>'],
+    'self-closing' => ['<DebitorPayer/>'],
+    'only spaces' => ['<DebitorPayer>  </DebitorPayer>'],
+]);
+
 it('returns the events of all batches in file order', function (): void {
     $file = parseFeed(Feed::file([
         Feed::batch([Feed::event(['IdentCode' => '00000000000001']), Feed::event(['IdentCode' => '00000000000002'])]),
@@ -119,7 +159,7 @@ it('returns the events of all batches in file order', function (): void {
     ]));
 
     expect($file->batches)->toHaveCount(3)
-        ->and(array_map(static fn ($batch): string => $batch->DebitorPayer, $file->batches))->toBe(['0000000000', '0000000001', '0000000002'])
+        ->and(array_map(static fn (TrackingFeedBatch $batch): ?string => $batch->DebitorPayer, $file->batches))->toBe(['0000000000', '0000000001', '0000000002'])
         ->and(array_map(static fn (TrackingFeedEvent $event): string => $event->IdentCode, $file->events()))->toBe(['00000000000001', '00000000000002', '00000000000003'])
         ->and($file->isEmpty())->toBeFalse();
 });
@@ -297,10 +337,13 @@ it('fails on a missing or empty required event element, naming the position but 
     expectInvalidFeed($empty, "The tracking feed file cannot be read: batch 1, event 2: missing {$name}.", 1, 2);
 })->with(['IdentCode', 'EventTimestamp', 'ParcelEventTypeCode', 'ParcelEventReasonCode']);
 
-it('fails on a missing or empty required header element', function (string $name): void {
+it('fails on a missing required header element', function (string $name): void {
     expectInvalidFeed(Feed::file([Feed::batch([], [$name => ''])]), "The tracking feed file cannot be read: batch 1: missing {$name}.", 1);
-    expectInvalidFeed(Feed::file([Feed::batch([], [$name => ' '])]), "The tracking feed file cannot be read: batch 1: missing {$name}.", 1);
 })->with(['DebitorPayer', 'CreationDate', 'EventCount', 'TrackingVersion']);
+
+it('fails on an empty required header element other than DebitorPayer', function (string $name): void {
+    expectInvalidFeed(Feed::file([Feed::batch([], [$name => ' '])]), "The tracking feed file cannot be read: batch 1: missing {$name}.", 1);
+})->with(['CreationDate', 'EventCount', 'TrackingVersion']);
 
 it('allows a header without Customer', function (): void {
     expect(parseFeed(Feed::file([Feed::batch([])]))->batches[0]->Customer)->toBeNull();
