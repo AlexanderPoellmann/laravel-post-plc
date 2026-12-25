@@ -4,6 +4,18 @@ All notable changes to `laravel-post-plc` are documented in this file.
 
 ## Unreleased
 
+## 0.5.1 - 2026-12-25
+
+Before you upgrade:
+
+- `TrackingFeedBatch::$DebitorPayer` is now `?string`: check code that passes it where a string is required ([README](README.md#reading-a-feed-file)).
+
+### Fixed
+
+- `TrackingFeedFetcher` downloads the files of the live feed, named `POSTTRACK_<debtor>_<YYYYMMDDhhmmss>_TE.xml`. In 0.5.0 it accepted only `POSTAG_`, so it listed every real file as ignored. Both prefixes are accepted, and files are ordered by the timestamp in the name, whatever the prefix ([README](README.md#the-rules-of-the-feed)).
+- `TrackingFeedParser` reads a header with an empty `DebitorPayer`, in every file, instead of throwing `batch 1: missing DebitorPayer`. `TrackingFeedBatch::$DebitorPayer` is therefore `?string`, `null` when the element is empty; the file name carries the debtor number. A header without the element still throws `InvalidTrackingFeedFile`.
+- `TrackingFeedFetcher::fake()->queueFile()` accepts `POSTTRACK_` names, and its error message names both prefixes.
+
 ## 0.5.0 - 2026-12-15
 
 ### Added
